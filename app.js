@@ -654,19 +654,32 @@ function findRange(f) {
   const [a, b] = f.scope === 'month' ? [D.monthStart(f.month), D.monthEnd(f.month)] : f.scope === 'year' ? [D.day(f.year, 1, 1), D.day(f.year, 12, 31)] : [lo, hi];
   return [Math.max(a, lo), Math.min(b, hi)];
 }
-function findRow(t, where, years) {
+/** The words you typed, highlighted where they matched. Amounts light up when the amount matched. */
+const qWords = q => String(q || '').toLowerCase().replace(/\$/g, ' ').replace(/(\d),(\d)/g, '$1$2').split(/\s+/).filter(Boolean);
+function marked(text, q) {
+  const words = qWords(q).map(w => esc(w).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  return words.length ? esc(text).replace(new RegExp(`(${words.join('|')})`, 'gi'), '<mark>$1</mark>') : esc(text);
+}
+function amountHit(t, q) { const a = (Math.abs(t.amount) / 100).toFixed(2); return qWords(q).some(w => /^\d+\.\d{0,2}$/.test(w) ? a.startsWith(w) : /^\d+$/.test(w) && a.split('.')[0] === w); }
+function findRow(t, where, years, q = '') {
   const n = MC.displayName(t.head || t.description), s = stmtOf(t), w = where[t.id];
   return `<li><button class="tx fx ${t.id === U.tx ? 'on' : ''}" data-act="tx" data-id="${esc(t.id)}">
     <span class="td">${D.short(t.posted)}${years ? `<span class="muted small">${D.year(t.posted)}</span>` : ''}</span>
-    <span class="tn"><b>${esc(n.name)}</b>${n.confident ? `<span class="to">${esc(t.description)}</span>` : ''}
+    <span class="tn"><b>${marked(n.name, q)}</b>${n.confident ? `<span class="to">${marked(t.description, q)}</span>` : ''}
       <span class="fmeta"><span class="nw">${s ? esc(MC.accountLabel(s)) : ''}${w ? ' ·' : ''}</span>${w ? ` <span class="nw cat${w.label === 'Needs an answer' ? ' need' : ''}">${esc(w.label)}</span>` : ''}</span></span>
-    <span class="tm">${M.signed(t.amount)}</span></button></li>`;
+    <span class="tm">${amountHit(t, q) ? `<mark>${M.signed(t.amount)}</mark>` : M.signed(t.amount)}</span></button></li>`;
+}
+/** Rows with a month heading each time the month changes, when the list spans more than one month. */
+function findList(rows, where, q) {
+  const months = new Set(rows.map(t => D.monthStart(t.posted))), years = new Set(rows.map(t => D.year(t.posted))).size > 1;
+  let cur = null;
+  return `<ul class="txl">${rows.map(t => { const m = D.monthStart(t.posted), head = months.size > 1 && m !== cur ? `<li class="mhd">${D.monthName(m)}</li>` : ''; cur = m; return head + findRow(t, where, years, q); }).join('')}</ul>`;
 }
 /** The count, the gaps and the rows. Typing in the search box redraws only this part, so the box keeps its focus. */
 function findBody(f) {
   const [from, to] = findRange(f), rows = MC.findTxns(lib, { q: f.q, from, to, account: f.acct || null });
   const all = f.q ? MC.findTxns(lib, { from, to, account: f.acct || null }).length : rows.length;
-  const where = MC.countedAs(lib, rows), years = new Set(rows.map(t => D.year(t.posted))).size > 1;
+  const where = MC.countedAs(lib, rows);
   const gaps = MC.findGaps(lib, from, to, f.acct || null), wait = waiting();
   const gapLines = [...gaps.map(g => g.kind === 'short'
       ? `<li>${esc(g.label)}, ${span(g.from, g.to)}: the lines I read differ from the PDF's balance by ${M.dollars(Math.abs(g.cents))}, so a line may be missing. <button class="link" data-act="rows" data-id="${esc(g.statementId)}">Check the statement</button></li>`
@@ -674,8 +687,10 @@ function findBody(f) {
     ...(wait.length ? [`<li>${plural(wait.length, 'file')} did not import, so ${wait.length === 1 ? 'its' : 'their'} transactions are not here. <button class="link" data-act="view" data-v="files">See ${wait.length === 1 ? 'it' : 'them'}</button></li>`] : [])];
   const gapBox = gapLines.length ? `<details class="gaps"><summary>${plural(gapLines.length, 'gap')} in what I could read</summary><ul>${gapLines.join('')}</ul></details>` : '';
   return `<p class="muted small" role="status">${f.q ? `${plural(rows.length, 'match', 'matches')} of ${plural(all, 'transaction')}` : plural(rows.length, 'transaction')} · ${span(from, to)}</p>
-    ${rows.length ? `<ul class="txl">${rows.map(t => findRow(t, where, years)).join('')}</ul>`
-      : `<p>No transaction matches “${esc(f.q)}” in ${esc(findWhen(f))}${f.acct ? ' for this account' : ''}.</p>${f.scope !== 'all' ? '<p><button data-act="findScope" data-v="all">Search all imported dates</button></p>' : ''}`}
+    ${rows.length ? findList(rows, where, f.q)
+      : `<div class="findempty"><p class="serif">No transaction matches “${esc(f.q)}” in ${esc(findWhen(f))}${f.acct ? ' for this account' : ''}.</p>
+        <p class="muted small">Try part of the name, or an amount such as 30.58.</p>
+        <div class="row">${f.scope !== 'all' ? '<button data-act="findScope" data-v="all">Search all imported dates</button>' : ''}${f.acct ? '<button data-act="findAllAccts">Search all accounts</button>' : ''}</div></div>`}
     ${gapBox}`;
 }
 views.txns = () => {
@@ -1434,6 +1449,7 @@ const act = {
   recUndo: () => { const u = U.recUndo; if (!u) return; MC.answerRecurring(lib, u.k, u.prev); saveLib(); U.recUndo = null; render(); },
   findMerchant: el => openFind('all', el.dataset.q),
   findScope: el => { U.find.scope = el.dataset.v; U.tx = null; render(); },
+  findAllAccts: () => { U.find.acct = ''; render(); },
   findClear: () => { U.find.q = ''; U.tx = null; render(); $('[data-inp=findQ]')?.focus(); },
   findBack: () => { U.tx = null; go(U.find?.from || 'month'); },
   closeTx: () => { U.tx = null; render(); },

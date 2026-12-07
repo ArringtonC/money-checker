@@ -442,6 +442,17 @@ input[type=search]::-webkit-search-cancel-button{display:none}
   .search input{padding:9px 12px;font-size:16px}
 }
 @media (max-width:640px),(pointer:coarse){ .sheet .icon,.icon{min-width:44px;min-height:44px} }
+/* Pass 2: craft */
+mark{background:#f6df8f;color:inherit;border-radius:3px;padding:0 1px}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) mark{background:#6b5714}}
+:root[data-theme="dark"] mark{background:#6b5714}
+.txl .mhd{list-style:none;font:600 12px/1 system-ui,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:16px 2px 6px;border-bottom:1px solid var(--line)}
+.findempty{border:1px dashed var(--line);border-radius:12px;padding:16px;margin-top:8px}
+.findempty .serif{font-size:19px;margin:0 0 6px}.findempty .row{gap:8px;flex-wrap:wrap;margin-top:10px}
+.answered{animation:mcIn .22s ease-out}
+.recdetail{animation:mcIn .18s ease-out}
+@keyframes mcIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.answered,.recdetail{animation:none}}
 </style>
 </head>
 <body>
@@ -462,8 +473,8 @@ input[type=search]::-webkit-search-cancel-button{display:none}
 <script src="vendor/pdf.min.js"></script>
 <!-- Loaded as a plain script so pdf.js runs without a worker; a worker cannot start from a local file. -->
 <script src="vendor/pdf.worker.min.js"></script>
-<script src="engine.js?v=23"></script>
+<script src="engine.js?v=26"></script>
 <script src="samples.js?v=21"></script>
-<script src="app.js?v=25"></script>
+<script src="app.js?v=26"></script>
 </body>
 </html>

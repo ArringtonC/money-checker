@@ -1420,6 +1420,7 @@ function findGaps(lib, from, to, account = null) {
 // ---------- Recurring bills and subscriptions: a label on rows you can already find. It never adds or moves an amount. ----------
 const FREQS = [['weekly', 6, 8, 'Every week'], ['biweekly', 13, 16, 'Every 2 weeks'], ['monthly', 26, 35, 'Every month'], ['quarterly', 84, 98, 'Every 3 months'], ['yearly', 350, 380, 'Every year']];
 const FREQ_WORD = Object.fromEntries(FREQS.map(f => [f[0], f[3]]));
+const PER_YEAR = { weekly: 52, biweekly: 26, monthly: 12, quarterly: 4, yearly: 1 }; // whole periods, so $1,350 a month is $16,200 a year
 const FREQ_DAYS = { weekly: 7, biweekly: 14, monthly: 30.44, quarterly: 91.31, yearly: 365.25 };
 const RENEW_WORDS = /SUBSCRIPTION|MEMBERSHIP|QUARTERLY|MONTHLY|ANNUAL|RENEWAL|\bBILL\b|BILL PAY|RENT|INSURANCE|UTILIT|PHONE|ELECTRIC|INTERNET|WATER/;
 /** Money that left for something: the same lines the report counts as spending. Moves, deposits and waiting rows are never recurring. */
@@ -1453,8 +1454,8 @@ function recurringItems(lib, account = null) {
     out.push({ key, name: displayName(last.head || last.description).name, rows, status, freq, skipped: said === 'skip',
       word: freq ? FREQ_WORD[freq] : 'Timing varies', last, cents: -last.amount, account: accountLabel(s),
       expected: freq && status !== 'single' ? last.posted + Math.round(every) : null,
-      perMonth: freq && ['quarterly', 'yearly'].includes(freq) ? Math.round(-last.amount * 30.44 / every) : null,
-      perYear: freq ? Math.round(-last.amount * 365.25 / every) : null });
+      perMonth: freq && ['quarterly', 'yearly'].includes(freq) ? Math.round(-last.amount / (freq === 'quarterly' ? 3 : 12)) : null,
+      perYear: freq ? -last.amount * PER_YEAR[freq] : null });
   }
   return out.sort((a, b) => b.cents - a.cents);
 }

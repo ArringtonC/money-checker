@@ -136,6 +136,8 @@ test('confirmed quarterly: November $30.58 paid, 2026 $61.16 paid, about $10.19 
   assert.equal(px.perMonth, 1019); // 3058 / 3, rounded to the cent
   assert.equal(MC.M.dollars(px.perMonth), '$10.19');
   assert.equal(D.iso(px.expected), '2027-02-19');
+  assert.equal(px.perYear, 12232, '4 × $30.58');
+  assert.equal(MC.recurringItems(lib).find(i => i.name === 'Riverside Apartments').perYear, 1620000, '12 × $1,350');
   assert.ok(r.changed.reasons.some(x => x.text === 'Pixelpass Anime ($30.58, every 3 months) posted in November.'));
   assert.equal(figures(lib), before, 'recurring is a label: every report figure is the same');
   MC.answerRecurring(lib, key, null);
