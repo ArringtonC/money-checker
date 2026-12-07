@@ -418,6 +418,17 @@ ol.steps li::before{transition:background .2s ease-out,border-color .2s ease-out
 .recask{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:10px 0;background:var(--paper)}
 .recask p{margin:0 0 10px}.recask .row{flex-wrap:wrap;gap:8px}
 .lead{font-size:20px;margin:6px 0 10px}
+/* Pass 1: phone structure. Every control a finger can hit; long figures wrap instead of spilling. */
+.monthrow .la{white-space:normal;text-align:left;grid-column:1/-1;grid-row:2}
+@media (min-width:640px){.monthrow .la{grid-column:auto;grid-row:auto;text-align:right}}
+@media (max-width:640px),(pointer:coarse){
+  #side nav button{min-height:44px}
+  #profileBtn,.seg button,.findopts select,.acctsel select,.recask button,.reportacts button,.recline button,.monthfoot button{min-height:44px}
+  .searchrow .link,.recdetail .link,.whylist .link,.link.back{min-height:44px;display:inline-flex;align-items:center;padding:0 6px}
+  details>summary{min-height:44px;padding:10px 0}
+  .mnav .icon{min-width:44px;min-height:44px}
+  .empty button,.guide button{min-height:44px}
+}
 </style>
 </head>
 <body>
@@ -440,6 +451,6 @@ ol.steps li::before{transition:background .2s ease-out,border-color .2s ease-out
 <script src="vendor/pdf.worker.min.js"></script>
 <script src="engine.js?v=23"></script>
 <script src="samples.js?v=21"></script>
-<script src="app.js?v=23"></script>
+<script src="app.js?v=24"></script>
 </body>
 </html>
