@@ -685,7 +685,7 @@ views.txns = () => {
   return `<button class="link back" data-act="findBack">‹ ${f.from === 'year' ? esc(String(f.year)) : f.from === 'recurring' ? 'Recurring payments' : esc(D.monthName(f.month))}</button>
   <h1 class="serif">All transactions</h1>
   <div class="findbar">
-    <label class="search"><span class="sr">Search transactions</span><input type="search" data-inp="findQ" value="${esc(f.q)}" placeholder="Name, the bank's words, or an amount" autocomplete="off" enterkeyhint="search"></label>
+    <div class="row searchrow"><label class="search"><span class="sr">Search transactions</span><input type="search" data-inp="findQ" value="${esc(f.q)}" placeholder="Name, the bank's words, or an amount" autocomplete="off" enterkeyhint="search"></label><button class="link" data-act="findClear" ${f.q ? '' : 'hidden'}>Clear</button></div>
     <div class="row findopts"><div class="row seg" role="group" aria-label="Dates">
       <button data-act="findScope" data-v="${home}" aria-pressed="${f.scope !== 'all'}">${esc(home === 'year' ? String(f.year) : monthWord(f.month))}</button>
       <button data-act="findScope" data-v="all" aria-pressed="${f.scope === 'all'}">All imported dates</button></div>
@@ -1432,6 +1432,7 @@ const act = {
   recUndo: () => { const u = U.recUndo; if (!u) return; MC.answerRecurring(lib, u.k, u.prev); saveLib(); U.recUndo = null; render(); },
   findMerchant: el => openFind('all', el.dataset.q),
   findScope: el => { U.find.scope = el.dataset.v; U.tx = null; render(); },
+  findClear: () => { U.find.q = ''; U.tx = null; render(); $('[data-inp=findQ]')?.focus(); },
   findBack: () => { U.tx = null; go(U.find?.from || 'month'); },
   closeTx: () => { U.tx = null; render(); },
   focusQ: el => { U.qFocus = el.dataset.q; render(); flash('.qcard'); },
@@ -1568,7 +1569,7 @@ const changes = {
 };
 const inputs = {
   fixAmount: el => { U.fix.amount = el.value; },
-  findQ: el => { U.find.q = el.value; U.tx = null; $('#findBody').innerHTML = findBody(U.find); $('#sheet').innerHTML = ''; document.body.classList.remove('has-sheet'); saveState(); },
+  findQ: el => { U.find.q = el.value; U.tx = null; $('#findBody').innerHTML = findBody(U.find); $('[data-act=findClear]').hidden = !el.value; $('#sheet').innerHTML = ''; document.body.classList.remove('has-sheet'); saveState(); },
   fixDate: el => { U.fix.date = el.value; },
   day: el => { U.day = +el.value; const y = window.scrollY; render(); window.scrollTo(0, y); $('#daySlider')?.focus(); },
 };

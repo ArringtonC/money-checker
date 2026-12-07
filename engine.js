@@ -1400,10 +1400,10 @@ const COUNTED = { income: 'Money in', bills: 'Bills', everyday: 'Everyday purcha
   unknownOut: 'Destination unknown', unknownIn: 'Source unknown', cardBuy: 'Card purchases', cardCredit: 'Card credits', cardPay: 'Payments to this card' };
 /** Where each row counts in its month's report, read from monthOverview so the list and the report never disagree. */
 function countedAs(lib, rows) {
-  const out = {};
+  const out = {}, card = cardIds(lib), toCard = new Set(transferPairs(lib).confirmed.filter(p => card.has(p.in.statementId)).map(p => p.out.id));
   for (const m of [...new Set(rows.map(t => D.monthStart(t.posted)))]) {
     const g = monthOverview(lib, m).groups;
-    for (const k of Object.keys(COUNTED)) for (const t of g[k].rows) out[t.id] = { k, label: COUNTED[k] };
+    for (const k of Object.keys(COUNTED)) for (const t of g[k].rows) out[t.id] = { k, label: k === 'moved' && toCard.has(t.id) ? 'Paid to my card' : COUNTED[k] };
   }
   return out;
 }

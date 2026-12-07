@@ -165,3 +165,8 @@ test('steady monthly charges are recognised without a question; uneven bills say
   assert.ok(r.changed.reasons.some(x => x.text === 'Ironworks GYM went from $29.99 to $34.99.'));
   assert.deepEqual(r.expected.map(x => [x.i.name, D.iso(x.on)]), [['Riverside Apartments', '2026-12-01'], ['Streambox', '2026-12-12'], ['City Power', '2026-12-14'], ['Ironworks GYM', '2026-12-15']]);
 });
+
+test('a payment to my card says so in the list', async () => {
+  const lib = await load(FILES), t = MC.findTxns(lib, { q: 'chase credit' })[0];
+  assert.equal(MC.countedAs(lib, [t])[t.id].label, 'Paid to my card');
+});
