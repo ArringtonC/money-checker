@@ -1,0 +1,34 @@
+# made by 100x verify mutate
+# command: node --test --test-name-pattern=452.94 tests/engine.test.js
+# defect: engine.js:1132 arithmetic: - becomes +
+# exit: 1
+# digest: 3eb6537d6b75248a
+FAIL  card-payment-compare. a planted defect made the check fail at engine.js:1132: arithmetic: - becomes + (exit 1)
+TAP version 13
+# Warning: fetchStandardFontData: failed to fetch file "FoxitFixed.pfb" with "UnknownErrorException: The standard font "baseUrl" parameter must be specified, ensure that the "standardFontDataUrl" API parameter is provided.".
+# Warning: fetchStandardFontData: failed to fetch file "FoxitFixed.pfb" with "UnknownErrorException: The standard font "baseUrl" parameter must be specified, ensure that the "standardFontDataUrl" API parameter is provided.".
+# Subtest: the $452.94 card payment in the December comparison: bank only, then Chase added in either order
+not ok 1 - the $452.94 card payment in the December comparison: bank only, then Chase added in either order
+  ---
+  duration_ms: 104.919
+  type: 'test'
+  location: '<project>/tests/engine.test.js:809:1'
+  failureType: 'testCodeFailure'
+  error: "Cannot read properties of undefined (reading 'find')"
+  code: 'ERR_TEST_FAILURE'
+  name: 'TypeError'
+  stack: |-
+    look (<project>/tests/engine.test.js:812:34)
+    TestContext.<anonymous> (<project>/tests/engine.test.js:814:13)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 0
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 183.078958

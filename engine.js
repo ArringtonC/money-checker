@@ -694,13 +694,23 @@ function answerOwn(lib, all, ids, ref) {
     if (ref) { lib.links[id] = { account: ref }; delete lib.linkSkip[id]; } else { delete lib.links[id]; lib.linkSkip[id] = 'no'; }
   }
   if (k) { if (ref) { lib.ownRefs[k] = ref; delete lib.notOwnRefs[k]; } else { lib.notOwnRefs[k] = true; delete lib.ownRefs[k]; } }
+  // One number that went to two different accounts of yours: remember nothing, so each new transfer is asked.
+  if (k && splitNumber(lib, k)) delete lib.ownRefs[k];
+}
+/** True when transfers to this number were answered with two or more different accounts of yours. */
+function splitNumber(lib, k) {
+  const refsTo = new Set(allTxns(lib).filter(t => numberOf(t) === k && lib.links?.[t.id] && isOwnRef(lib, lib.links[t.id].account)).map(t => lib.links[t.id].account));
+  return refsTo.size > 1;
 }
 /** Every account number you answered about, with its answer and its transfers, newest number first. */
 function answeredNumbers(lib) {
-  const by = new Map(), add = (k, ref) => by.set(k, { k, ref, mine: !!ref, rows: [] });
+  const by = new Map(), add = (k, ref) => by.set(k, { k, ref, mine: !!ref, refs: ref ? [ref] : [], rows: [] });
   for (const [k, ref] of Object.entries(lib.ownRefs || {})) add(k, ref);
   for (const k of Object.keys(lib.notOwnRefs || {})) if (!by.has(k)) add(k, null);
-  for (const t of allTxns(lib)) { const k = numberOf(t), e = k && by.get(k); if (e && !lib.ownNot?.[t.id]) e.rows.push(t); }
+  // A number split across two of your accounts is not remembered, but its answers still show here, with every account.
+  for (const t of allTxns(lib)) { const k = numberOf(t), l = lib.links?.[t.id]; if (!k || !l || !isOwnRef(lib, l.account)) continue;
+    if (!by.has(k)) add(k, null); const e = by.get(k); e.mine = true; if (!e.refs.includes(l.account)) e.refs.push(l.account); }
+  for (const t of allTxns(lib)) { const k = numberOf(t), e = k && by.get(k); if (e && !lib.ownNot?.[t.id] && (lib.links?.[t.id] || lib.linkSkip?.[t.id] === 'no' || rememberedOwn(lib, t) || saidNotOwn(lib, t))) e.rows.push(t); }
   return [...by.values()].filter(e => e.rows.length);
 }
 /** "Ask me again" for a whole number: forget its answer and reopen every transfer to or from it. Totals never change. */
@@ -716,6 +726,7 @@ function forgetNumber(lib, k) {
 function reopenOwn(lib, id) {
   const t = allTxns(lib).find(x => x.id === id);
   if (!t || !numberOf(t)) throw new Error('That transfer does not name an account number.');
+  if (!lib.links[id] && lib.linkSkip[id] !== 'no' && !rememberedOwn(lib, t) && !saidNotOwn(lib, t)) throw new Error('That transfer is already open.');
   delete lib.links[id]; if (lib.linkSkip[id] === 'no') delete lib.linkSkip[id];
   (lib.ownNot ||= {})[id] = true;
 }
@@ -931,7 +942,7 @@ function openQuestions(lib, month = null) {
     const title = which ? `${n === 1 ? `${M.dollars(cents)} ${verb}` : `${n} transfers ${verb}`} an account ending ${g.k}. ${which}` : n === 1 ? items[0].title : g.match
       ? `${n} transfers ${verb} an account ending ${g.k}. Your ${accountLabel(g.match)} shows no matching entries. Was it that account?`
       : `${n} transfers ${verb} an account ending ${g.k}. Are they yours?`;
-    qs.push({ id: 'own|' + g.k, type: 'own', dir: last.dir, t: last.t, rows: items.map(i => i.t), items: items.map(i => ({ t: i.t, dir: i.dir, acct: acct(i.t) })), cents, rank: n > 1 ? -1 : 3, digits: g.digits, // one answer settles several transfers, so it comes first
+    qs.push({ id: 'own|' + g.k, type: 'own', dir: last.dir, t: last.t, rows: items.map(i => i.t), items: items.map(i => ({ t: i.t, dir: i.dir, acct: acct(i.t) })), cents, rank: n > 1 || g.choices ? -1 : 3, digits: g.digits, // several transfers, or two accounts to choose from: ask it first
       title, sub: n === 1 ? items[0].sub : `${M.dollars(cents)} in all · ${span(items[0].t.posted, last.t.posted)}`, ask: n === 1 ? 'Is it yours?' : 'Are they yours?', kindWord: 'account number to check',
       short: n === 1 ? items[0].short : `${n} transfers ${dirs.size > 1 ? 'to and from' : dirs.has('out') ? 'to' : 'from'} ••${g.k} · ${M.dollars(cents)} · your account or someone else?`,
       match: g.choices ? null : g.match ? importedRef(g.match.accountKey) : null, choices: g.choices || null });
@@ -1334,6 +1345,6 @@ const MC = { D, M, FLAG_WORDS, LAYOUT, LAYOUTS, ReadError, linesFromItems, readP
   computedClosing, difference, addStatement, mergeRanges, gaps, coverage, KINDS, KIND_TITLE, merchant, classifier, kind, category,
   suspectedBills, payrollCandidates, buildCycles, containing, dayNumber, totals, categories, rowsInCycle, rowsInMonth, compare,
   monthReport, repeatAcross, transferPairs, moveStatus, rememberedOwn, isOwnRef, payeeWords, payee, titled, displayName, likelyBills, group, isChecked, openQuestions, ACCOUNT_TYPES, accountList, accountName, linkQuestions, linkGroups, linkRows, connections, GROUPS, GROUP_TITLE, monthCoverage, accountStatus, importSummary, monthsCovered, latestMonth,
-  monthOverview, monthObservation, monthPaychecks, compareSpending, investKey, answerOwn, reopenOwn, numberOf, saidNotOwn, answeredNumbers, forgetNumber, numberFits, EXPORT_FORMAT, EXPORT_VERSION, fileName, exportFile, validateExport };
+  monthOverview, monthObservation, monthPaychecks, compareSpending, investKey, answerOwn, reopenOwn, numberOf, saidNotOwn, answeredNumbers, forgetNumber, numberFits, splitNumber, EXPORT_FORMAT, EXPORT_VERSION, fileName, exportFile, validateExport };
 if (typeof module !== 'undefined' && module.exports) module.exports = MC; else root.MC = MC;
 })(this);

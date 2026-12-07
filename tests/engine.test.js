@@ -826,5 +826,44 @@ test('the $452.94 card payment in the December comparison: bank only, then Chase
     assert.equal(b.r.headline, 'Spending was $611.01 lower in the first 10 days of December.');
     assert.equal(b.r.note, '$452.94 paid to your Chase Freedom ••4321 is not counted as spending. It paid for purchases on the card. Chase is left out of this comparison, so those purchases are not counted either.');
     assert.deepEqual([b.nov.withdrawn, b.r.withdrawnA, b.r.withdrawnB], [a.nov.withdrawn, a.r.withdrawnA, a.r.withdrawnB], 'bank withdrawals never change');
+    // The whole comparison, line by line, worked out by hand from the made-up statements.
+    assert.deepEqual(b.r.lines.map(l => [l.k, l.a, l.b]), [['debt', 31000, 0], ['everyday', 169011, 139410], ['fees', 500, 0], ['cardRepay', 45294, 0], ['waiting', 24598, 0]]);
+    assert.equal(b.r.text, 'Comparing 3 Sample Credit Union accounts. Chase has no statement covering Dec 1 – Dec 10.');
+    assert.deepEqual([b.r.spentA, b.r.spentB, b.r.diff, b.r.days], [200511, 139410, -61101, 10]);
   }
+  assert.deepEqual(a.r.lines.map(l => [l.k, l.a, l.b]), [['debt', 76294, 0], ['everyday', 169011, 139410], ['fees', 500, 0], ['waiting', 24598, 0]]);
+  assert.equal(a.r.text, 'Comparing 3 Sample Credit Union accounts.');
+  assert.deepEqual([a.r.spentA, a.r.spentB, a.r.diff, a.r.days, a.r.withdrawnA, a.r.withdrawnB], [245805, 139410, -106395, 10, 270403, 139410]);
+  assert.deepEqual(a.r.lead.merchants.map(m => [m.name, m.a, m.b]), [['Chase card payment', 45294, 0], ['Orbit Auto Loan', 31000, 0]]);
+});
+
+test('same four digits, different accounts: two to House Fund, one to Kids Fund; reopen either; reimport keeps every answer', async () => {
+  const lib = await threeTransfers(), before = totalsOf(lib);
+  lib.accounts.push({ id: 'h', name: 'House Fund', type: 'savings', last4: '7702' }, { id: 'k', name: 'Kids Fund', type: 'savings', last4: '7702' });
+  const q = ownQs(lib).find(x => x.digits.endsWith('7702')), [r0, r1, r2] = q.rows.map(t => t.id), linkOf = id => lib.links[id]?.account || 'open';
+  // Untick the Nov 16 one, answer House Fund for the other two.
+  MC.answerOwn(lib, [r0, r1, r2], [r0, r1], 'id:h');
+  assert.deepEqual([r0, r1, r2].map(linkOf), ['id:h', 'id:h', 'open']);
+  const q2 = ownQs(lib).find(x => x.digits.endsWith('7702'));
+  assert.deepEqual(q2.rows.map(t => t.id), [r2], 'the unticked one is asked on its own');
+  assert.deepEqual(q2.choices, ['id:h', 'id:k'], 'and still asks which account');
+  MC.answerOwn(lib, [r2], [r2], 'id:k');
+  assert.deepEqual([r0, r1, r2].map(linkOf), ['id:h', 'id:h', 'id:k']);
+  assert.equal(MC.splitNumber(lib, '7702'), true); assert.equal(lib.ownRefs['7702'], undefined, 'a split number is not remembered');
+  assert.deepEqual(totalsOf(lib), before);
+  // Reopen a House Fund one and make it Kids Fund; reopen the Kids Fund one and make it House Fund.
+  MC.reopenOwn(lib, r1); assert.deepEqual([r0, r1, r2].map(linkOf), ['id:h', 'open', 'id:k']);
+  MC.answerOwn(lib, [r1], [r1], 'id:k');
+  MC.reopenOwn(lib, r2); MC.answerOwn(lib, [r2], [r2], 'id:h');
+  assert.deepEqual([r0, r1, r2].map(linkOf), ['id:h', 'id:k', 'id:h']);
+  assert.deepEqual(totalsOf(lib), before);
+  // Import both statements again: every answer stays, nothing is asked again, no row is added.
+  const n = MC.allTxns(lib).length;
+  for (const f of [WALK, NEXT]) (await readAll(f)).forEach(s => MC.addStatement(lib, s));
+  assert.equal(MC.allTxns(lib).length, n);
+  assert.deepEqual([r0, r1, r2].map(linkOf), ['id:h', 'id:k', 'id:h']);
+  assert.ok(!ownQs(lib).some(x => x.digits.endsWith('7702')));
+  // A new transfer to 7702 is asked, because the number goes to two accounts.
+  lib.statements.find(x => x.accountKey === '214').rows.push({ id: 'late7702', posted: d(12, 5), description: 'Withdrawal Internet Transfer TO : XXXX7702', amount: -1500, flags: [], page: 1, rect: null });
+  assert.deepEqual(ownQs(lib).find(x => x.digits.endsWith('7702')).rows.map(t => t.id), ['late7702']);
 });

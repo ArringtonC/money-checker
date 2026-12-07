@@ -1,0 +1,179 @@
+$ node verify/check-own.mjs
+mutate own-number-answers
+files engine.js (lines 665 to 734)
+planted 120 edits, every one this command can make here.
+killed    80. The check failed on a planted defect.
+survived  40. The check passed with the defect in place.
+invalid   0. The edit left code that does not parse, so it was not run.
+score     80 of 120 caught of the defects that ran, 66.7%.
+
+survivors. Each is a defect the check did not notice.
+  engine.js:667  logic: || becomes &&
+  engine.js:673  logic: || becomes &&
+  engine.js:673  condition: !d becomes false
+  engine.js:674  compare: === becomes !==
+  engine.js:675  logic: && becomes ||
+  engine.js:675  logic: && becomes ||
+  engine.js:678  logic: || becomes &&
+  engine.js:678  number: 4 becomes 5
+  engine.js:696  condition: k becomes true
+  engine.js:698  operand: delete k &&
+  engine.js:708  logic: || becomes &&
+  engine.js:709  condition: !by.has(k) becomes true
+  engine.js:709  condition: !by.has(k) becomes false
+  engine.js:711  condition: !k || !l || !isOwnRef(lib, l.account) becomes true
+  engine.js:711  operand: delete !k ||
+  engine.js:711  operand: delete || !isOwnRef(lib, l.account)
+  engine.js:712  condition: !by.has(k) becomes true
+  engine.js:712  boolean: true becomes false
+  engine.js:712  condition: !e.refs.includes(l.account) becomes true
+  engine.js:712  condition: !e.refs.includes(l.account) becomes false
+  engine.js:713  operand: delete && !lib.ownNot?.[t.id]
+  engine.js:713  operand: delete && (lib.links?.[t.id] || lib.linkSkip?.[t.id] === 'no' || rememberedOwn(lib, t) ||...
+  engine.js:713  logic: || becomes &&
+  engine.js:713  compare: === becomes !==
+  engine.js:713  logic: || becomes &&
+  engine.js:713  logic: || becomes &&
+  engine.js:718  condition: numberOf(t) === k becomes true
+  engine.js:719  condition: lib.links[t.id] && isOwnRef(lib, lib.links[t.id].account) becomes true
+  engine.js:719  operand: delete && isOwnRef(lib, lib.links[t.id].account)
+  engine.js:720  condition: lib.linkSkip[t.id] === 'no' becomes true
+  engine.js:721  condition: lib.ownNot becomes true
+  engine.js:723  condition: lib.ownRefs becomes true
+  engine.js:723  condition: lib.notOwnRefs becomes true
+  engine.js:728  condition: !t || !numberOf(t) becomes false
+  engine.js:728  operand: delete !t ||
+  engine.js:728  operand: delete || !numberOf(t)
+  engine.js:728  logic: || becomes &&
+  engine.js:728  throw: delete throw new Error('That transfer does not name an account number.');
+  engine.js:729  operand: delete && lib.linkSkip[id] !== 'no'
+  engine.js:730  condition: lib.linkSkip[id] === 'no' becomes true
+
+next. Read each survivor: is it a gap in the check, or an edit that changes nothing? For a gap, add a case that fails with that defect in, then run this again. --min <percent> makes a lower score exit 1.
+
+What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
+A count is about the defects planted and says nothing about the ones that were not.
+Edits are single and come from a fixed list, so a defect that needs two is not measured.
+The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
+
+every defect
+  killed    engine.js:666  condition: lib.ownNot?.[t.id] becomes true. exit 1
+  killed    engine.js:666  condition: lib.ownNot?.[t.id] becomes false. exit 1
+  survived  engine.js:667  logic: || becomes &&
+  killed    engine.js:667  number: 0 becomes 1. exit 1
+  killed    engine.js:667  condition: !d becomes true. exit 1
+  killed    engine.js:667  condition: !d becomes false. exit 2
+  killed    engine.js:668  logic: || becomes &&. exit 1
+  survived  engine.js:673  logic: || becomes &&
+  killed    engine.js:673  number: 0 becomes 1. exit 1
+  killed    engine.js:673  condition: !d becomes true. exit 1
+  survived  engine.js:673  condition: !d becomes false
+  survived  engine.js:674  compare: === becomes !==
+  survived  engine.js:675  logic: && becomes ||
+  killed    engine.js:675  compare: !== becomes ===. exit 1
+  survived  engine.js:675  logic: && becomes ||
+  survived  engine.js:678  logic: || becomes &&
+  killed    engine.js:678  number: 0 becomes 1. exit 1
+  survived  engine.js:678  number: 4 becomes 5
+  killed    engine.js:680  compare: === becomes !==. exit 1
+  killed    engine.js:680  logic: || becomes &&. exit 1
+  killed    engine.js:680  logic: && becomes ||. exit 1
+  killed    engine.js:680  logic: && becomes ||. exit 1
+  killed    engine.js:680  logic: && becomes ||. exit 1
+  killed    engine.js:688  condition: !tick.size || [...tick].some(id => !all.includes(id)) becomes true. exit 1
+  killed    engine.js:688  condition: !tick.size || [...tick].some(id => !all.includes(id)) becomes false. exit 1
+  killed    engine.js:688  operand: delete !tick.size ||. exit 1
+  killed    engine.js:688  operand: delete || [...tick].some(id => !all.includes(id)). exit 1
+  killed    engine.js:688  logic: || becomes &&. exit 1
+  killed    engine.js:688  throw: delete throw new Error('Tick at least one transfer from this question.');. exit 1
+  killed    engine.js:688  throw: throw new Error('Tick at least one transfer from this question.'); becomes return lib;. exit 1
+  killed    engine.js:689  number: 0 becomes 1. exit 1
+  killed    engine.js:692  condition: !tick.has(id) becomes true. exit 1
+  killed    engine.js:692  condition: !tick.has(id) becomes false. exit 1
+  killed    engine.js:692  boolean: true becomes false. exit 1
+  killed    engine.js:694  condition: ref becomes true. exit 1
+  killed    engine.js:694  condition: ref becomes false. exit 1
+  survived  engine.js:696  condition: k becomes true
+  killed    engine.js:696  condition: k becomes false. exit 1
+  killed    engine.js:696  condition: ref becomes true. exit 1
+  killed    engine.js:696  condition: ref becomes false. exit 1
+  killed    engine.js:696  boolean: true becomes false. exit 1
+  killed    engine.js:698  condition: k && splitNumber(lib, k) becomes true. exit 1
+  killed    engine.js:698  condition: k && splitNumber(lib, k) becomes false. exit 1
+  survived  engine.js:698  operand: delete k &&
+  killed    engine.js:698  operand: delete && splitNumber(lib, k). exit 1
+  killed    engine.js:698  logic: && becomes ||. exit 1
+  killed    engine.js:702  compare: === becomes !==. exit 1
+  killed    engine.js:702  logic: && becomes ||. exit 1
+  killed    engine.js:702  logic: && becomes ||. exit 1
+  killed    engine.js:703  compare: > becomes >=. exit 1
+  killed    engine.js:703  number: 1 becomes 0. exit 1
+  survived  engine.js:708  logic: || becomes &&
+  killed    engine.js:709  logic: || becomes &&. exit 2
+  survived  engine.js:709  condition: !by.has(k) becomes true
+  survived  engine.js:709  condition: !by.has(k) becomes false
+  survived  engine.js:711  condition: !k || !l || !isOwnRef(lib, l.account) becomes true
+  killed    engine.js:711  condition: !k || !l || !isOwnRef(lib, l.account) becomes false. exit 2
+  survived  engine.js:711  operand: delete !k ||
+  killed    engine.js:711  operand: delete || !l. exit 2
+  survived  engine.js:711  operand: delete || !isOwnRef(lib, l.account)
+  killed    engine.js:711  logic: || becomes &&. exit 2
+  killed    engine.js:711  logic: || becomes &&. exit 2
+  survived  engine.js:712  condition: !by.has(k) becomes true
+  killed    engine.js:712  condition: !by.has(k) becomes false. exit 2
+  survived  engine.js:712  boolean: true becomes false
+  survived  engine.js:712  condition: !e.refs.includes(l.account) becomes true
+  survived  engine.js:712  condition: !e.refs.includes(l.account) becomes false
+  killed    engine.js:713  logic: && becomes ||. exit 2
+  killed    engine.js:713  condition: e && !lib.ownNot?.[t.id] && (lib.links?.[t.id] || lib.linkSkip?.[t.id] === 'no' ||... becomes true. exit 2
+  killed    engine.js:713  condition: e && !lib.ownNot?.[t.id] && (lib.links?.[t.id] || lib.linkSkip?.[t.id] === 'no' ||... becomes false. exit 1
+  killed    engine.js:713  operand: delete e &&. exit 2
+  survived  engine.js:713  operand: delete && !lib.ownNot?.[t.id]
+  survived  engine.js:713  operand: delete && (lib.links?.[t.id] || lib.linkSkip?.[t.id] === 'no' || rememberedOwn(lib, t) ||...
+  killed    engine.js:713  logic: && becomes ||. exit 2
+  killed    engine.js:713  logic: && becomes ||. exit 2
+  survived  engine.js:713  logic: || becomes &&
+  survived  engine.js:713  compare: === becomes !==
+  survived  engine.js:713  logic: || becomes &&
+  survived  engine.js:713  logic: || becomes &&
+  survived  engine.js:718  condition: numberOf(t) === k becomes true
+  killed    engine.js:718  condition: numberOf(t) === k becomes false. exit 1
+  killed    engine.js:718  compare: === becomes !==. exit 1
+  survived  engine.js:719  condition: lib.links[t.id] && isOwnRef(lib, lib.links[t.id].account) becomes true
+  killed    engine.js:719  condition: lib.links[t.id] && isOwnRef(lib, lib.links[t.id].account) becomes false. exit 1
+  killed    engine.js:719  operand: delete lib.links[t.id] &&. exit 1
+  survived  engine.js:719  operand: delete && isOwnRef(lib, lib.links[t.id].account)
+  killed    engine.js:719  logic: && becomes ||. exit 1
+  survived  engine.js:720  condition: lib.linkSkip[t.id] === 'no' becomes true
+  killed    engine.js:720  condition: lib.linkSkip[t.id] === 'no' becomes false. exit 1
+  killed    engine.js:720  compare: === becomes !==. exit 1
+  survived  engine.js:721  condition: lib.ownNot becomes true
+  killed    engine.js:721  condition: lib.ownNot becomes false. exit 1
+  survived  engine.js:723  condition: lib.ownRefs becomes true
+  killed    engine.js:723  condition: lib.ownRefs becomes false. exit 1
+  survived  engine.js:723  condition: lib.notOwnRefs becomes true
+  killed    engine.js:723  condition: lib.notOwnRefs becomes false. exit 1
+  killed    engine.js:727  compare: === becomes !==. exit 1
+  killed    engine.js:728  condition: !t || !numberOf(t) becomes true. exit 1
+  survived  engine.js:728  condition: !t || !numberOf(t) becomes false
+  survived  engine.js:728  operand: delete !t ||
+  survived  engine.js:728  operand: delete || !numberOf(t)
+  survived  engine.js:728  logic: || becomes &&
+  survived  engine.js:728  throw: delete throw new Error('That transfer does not name an account number.');
+  killed    engine.js:728  throw: throw new Error('That transfer does not name an account number.'); becomes return lib;. exit 1
+  killed    engine.js:729  condition: !lib.links[id] && lib.linkSkip[id] !== 'no' && !rememberedOwn(lib, t) && !saidNotOwn(lib, t) becomes true. exit 1
+  killed    engine.js:729  condition: !lib.links[id] && lib.linkSkip[id] !== 'no' && !rememberedOwn(lib, t) && !saidNotOwn(lib, t) becomes false. exit 1
+  killed    engine.js:729  operand: delete !lib.links[id] &&. exit 1
+  survived  engine.js:729  operand: delete && lib.linkSkip[id] !== 'no'
+  killed    engine.js:729  operand: delete && !rememberedOwn(lib, t). exit 1
+  killed    engine.js:729  operand: delete && !saidNotOwn(lib, t). exit 1
+  killed    engine.js:729  logic: && becomes ||. exit 1
+  killed    engine.js:729  compare: !== becomes ===. exit 1
+  killed    engine.js:729  logic: && becomes ||. exit 1
+  killed    engine.js:729  logic: && becomes ||. exit 1
+  killed    engine.js:729  throw: delete throw new Error('That transfer is already open.');. exit 1
+  killed    engine.js:729  throw: throw new Error('That transfer is already open.'); becomes return lib;. exit 1
+  survived  engine.js:730  condition: lib.linkSkip[id] === 'no' becomes true
+  killed    engine.js:730  condition: lib.linkSkip[id] === 'no' becomes false. exit 1
+  killed    engine.js:730  compare: === becomes !==. exit 1
+  killed    engine.js:731  boolean: true becomes false. exit 1

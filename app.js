@@ -796,7 +796,7 @@ views.accounts = () => {
 /** Account numbers you answered, each with "Ask me again" so a wrong answer is easy to take back. */
 function answeredNumbersBox() {
   const list = MC.answeredNumbers(lib); if (!list.length) return '';
-  return `<section class="block"><h2 class="serif">Account numbers you answered</h2><ul class="acctlist">${list.map(e => `<li><div><b>••${esc(e.k)} · ${e.mine ? `your ${esc(MC.accountName(lib, e.ref).replace(/ ••\d+$/, ''))}` : "someone else's"}</b>
+  return `<section class="block"><h2 class="serif">Account numbers you answered</h2><ul class="acctlist">${list.map(e => `<li><div><b>••${esc(e.k)} · ${e.mine ? `your ${e.refs.map(r => esc(MC.accountName(lib, r).replace(/ ••\d+$/, ''))).join(' and ')}` : "someone else's"}</b>
     <span class="muted small">${plural(e.rows.length, 'transfer')} · ${M.dollars(e.rows.reduce((n, t) => n + Math.abs(t.amount), 0))} · ${span(e.rows[0].posted, e.rows[e.rows.length - 1].posted)}</span></div>
     <button data-act="forgetNumber" data-v="${esc(e.k)}">Ask me again</button></li>`).join('')}</ul></section>`;
 }
@@ -1048,7 +1048,7 @@ function before(q) {
   U.undo = JSON.stringify(lib);
   return { month, cmpBefore: cmpWords(month), snap: figures(ov) };
 }
-function answered(snap, text, more = {}) { saveLib(); U.answered = { ...snap, text, ...more }; U.qnew = null; U.qyes = null; U.qFocus = null; U.error = null; U.qDone = (U.qDone || 0) + 1; render(); }
+function answered(snap, text, more = {}) { saveLib(); U.answered = { ...snap, text, ...more }; U.qnew = null; U.qyes = null; U.qFocus = more.next || null; /* a transfer you unticked is asked next */ U.error = null; U.qDone = (U.qDone || 0) + 1; render(); }
 /** Links a row to an account. A number you say is yours, or a card the bank names, is remembered for later rows. */
 /** Answer an account-number question: the ticked transfers get the answer, unticked ones stay open. ref null = someone else's. */
 function ownAnswer(q, ref, snap = before(q)) {
@@ -1061,9 +1061,10 @@ function ownAnswer(q, ref, snap = before(q)) {
   const one = rows.length === 1, verb = rows[0].amount < 0 ? 'went to' : 'came from';
   const text = ref ? (one ? `${sum} ${verb} ${name}.` : `Linked ${rows.length} transfers (${sum}) to ${name}.`) : (one ? `Kept ${sum} as money to or from someone else.` : `Kept ${rows.length} transfers (${sum}) as someone else's.`);
   const ms = MC.moveStatus(lib), unseen = ref && rows.some(t => ms[t.id]?.how !== 'matched');
-  const remember = `${ref ? `Remembered for next time: ••${k} is ${name.startsWith('your ') ? 'your account' : `your ${name.replace(/ ••\d+$/, '')}`}.` : `Remembered: ••${k} is someone else's.`}${unseen ? ' Each transfer is still checked on its own: the other side has not appeared yet.' : ''}${left ? ` ${plural(left, 'transfer')} you unticked ${left === 1 ? 'stays' : 'stay'} open.` : ''}`;
+  const split = ref && MC.splitNumber(lib, k);
+  const remember = split ? `••${k} went to more than one of your accounts, so I will ask about each new transfer to it.${left ? ` ${plural(left, 'transfer')} you unticked ${left === 1 ? 'stays' : 'stay'} open.` : ''}` : `${ref ? `Remembered for next time: ••${k} is ${name.startsWith('your ') ? 'your account' : `your ${name.replace(/ ••\d+$/, '')}`}.` : `Remembered: ••${k} is someone else's.`}${unseen ? ' Each transfer is still checked on its own: the other side has not appeared yet.' : ''}${left ? ` ${plural(left, 'transfer')} you unticked ${left === 1 ? 'stays' : 'stay'} open.` : ''}`;
   const fresh = ref && lib.accounts.find(a => 'id:' + a.id === ref && a.name === 'My account');
-  answered(snap, text, { plain: !one, remember, changed: rows.length > 1 ? ticked : null, nameAcct: fresh ? fresh.id : null, ...(ref ? { thisTime: { own: k } } : {}) });
+  answered(snap, text, { plain: true, remember, next: left ? 'own|' + k : null, changed: rows.length > 1 ? ticked : null, nameAcct: fresh ? fresh.id : null, ...(ref && !split ? { thisTime: { own: k } } : {}) });
 }
 function linkTo(q, ref, snap = before(q)) {
   if (q.type === 'own') return ownAnswer(q, ref, snap);

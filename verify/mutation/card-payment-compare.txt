@@ -1,0 +1,193 @@
+$ node --test --test-name-pattern=452.94 tests/engine.test.js
+mutate card-payment-compare
+files engine.js (lines 1128 to 1223)
+planted 120 of 336 possible edits (sampled, seed 7, at most 120).
+killed    66. The check failed on a planted defect.
+survived  54. The check passed with the defect in place.
+invalid   0. The edit left code that does not parse, so it was not run.
+score     66 of 120 caught of the defects that ran, 55%.
+
+survivors. Each is a defect the check did not notice.
+  engine.js:1130  arithmetic: - becomes +
+  engine.js:1130  arithmetic: + becomes -
+  engine.js:1130  number: 1 becomes 0
+  engine.js:1143  operand: delete inc.length &&
+  engine.js:1143  number: 1 becomes 0
+  engine.js:1143  arithmetic: - becomes +
+  engine.js:1143  arithmetic: - becomes +
+  engine.js:1143  arithmetic: - becomes +
+  engine.js:1144  number: 1 becomes 0
+  engine.js:1148  number: 1 becomes 0
+  engine.js:1148  arithmetic: + becomes -
+  engine.js:1148  arithmetic: - becomes +
+  engine.js:1148  number: 1 becomes 0
+  engine.js:1157  arithmetic: - becomes +
+  engine.js:1157  number: 1 becomes 0
+  engine.js:1160  boolean: false becomes true
+  engine.js:1170  word: 'card' becomes 'pending'
+  engine.js:1170  word: 'card' becomes 'a'
+  engine.js:1171  compare: < becomes <=
+  engine.js:1171  number: 0 becomes 1
+  engine.js:1171  word: 'moved' becomes 'card'
+  engine.js:1171  word: 'moved' becomes 'pending'
+  engine.js:1171  word: 'moved' becomes 'waiting'
+  engine.js:1171  word: 'moved' becomes 'a'
+  engine.js:1173  number: 0 becomes 1
+  engine.js:1173  logic: || becomes &&
+  engine.js:1174  logic: || becomes &&
+  engine.js:1179  word: 'b' becomes 'cardRepay'
+  engine.js:1179  word: 'b' becomes 'a'
+  engine.js:1179  condition: !by.has(n) becomes true
+  engine.js:1180  logic: || becomes &&
+  engine.js:1180  number: 1 becomes 0
+  engine.js:1185  word: 'waiting' becomes 'moved'
+  engine.js:1189  number: 0 becomes 1
+  engine.js:1192  word: 'purchase' becomes 'pending'
+  engine.js:1192  word: 'purchase' becomes 'cardRepay'
+  engine.js:1192  word: 'fee' becomes 'pending'
+  engine.js:1192  word: 'fee' becomes 'waiting'
+  engine.js:1192  word: 'fee' becomes 'moved'
+  engine.js:1192  word: 'fee' becomes 'cardRepay'
+  engine.js:1192  word: 'fee' becomes 'a'
+  engine.js:1192  word: 'payment' becomes 'moved'
+  engine.js:1192  word: 'payment' becomes 'a'
+  engine.js:1192  word: 'payment' becomes 'moved'
+  engine.js:1192  word: 'payment' becomes 'a'
+  engine.js:1193  logic: && becomes ||
+  engine.js:1195  condition: top becomes true
+  engine.js:1200  number: 1 becomes 0
+  engine.js:1201  number: 3 becomes 4
+  engine.js:1203  arithmetic: - becomes +
+  engine.js:1203  number: 0 becomes 1
+  engine.js:1212  number: 0 becomes 1
+  engine.js:1215  logic: && becomes ||
+  engine.js:1219  logic: && becomes ||
+
+next. Read each survivor: is it a gap in the check, or an edit that changes nothing? For a gap, add a case that fails with that defect in, then run this again. --min <percent> makes a lower score exit 1.
+
+What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
+A count is about the defects planted and says nothing about the ones that were not.
+Edits are single and come from a fixed list, so a defect that needs two is not measured.
+The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
+
+every defect
+  survived  engine.js:1130  arithmetic: - becomes +
+  survived  engine.js:1130  arithmetic: + becomes -
+  survived  engine.js:1130  number: 1 becomes 0
+  killed    engine.js:1132  arithmetic: - becomes +. exit 1
+  killed    engine.js:1132  number: 1 becomes 0. exit 1
+  killed    engine.js:1132  arithmetic: + becomes -. exit 1
+  killed    engine.js:1132  number: 1 becomes 0. exit 1
+  killed    engine.js:1133  compare: === becomes !==. exit 1
+  killed    engine.js:1133  compare: === becomes !==. exit 1
+  killed    engine.js:1134  compare: === becomes !==. exit 1
+  killed    engine.js:1137  number: 0 becomes 1. exit 1
+  killed    engine.js:1137  logic: && becomes ||. exit 1
+  killed    engine.js:1137  number: 0 becomes 1. exit 1
+  killed    engine.js:1138  number: 0 becomes 1. exit 1
+  killed    engine.js:1138  number: 0 becomes 1. exit 1
+  killed    engine.js:1138  number: 1 becomes 0. exit 1
+  killed    engine.js:1141  number: 1 becomes 0. exit 1
+  survived  engine.js:1143  operand: delete inc.length &&
+  survived  engine.js:1143  number: 1 becomes 0
+  survived  engine.js:1143  arithmetic: - becomes +
+  survived  engine.js:1143  arithmetic: - becomes +
+  survived  engine.js:1143  arithmetic: - becomes +
+  killed    engine.js:1144  arithmetic: + becomes -. exit 1
+  killed    engine.js:1144  arithmetic: - becomes +. exit 1
+  killed    engine.js:1144  arithmetic: - becomes +. exit 1
+  killed    engine.js:1144  number: 1 becomes 0. exit 1
+  killed    engine.js:1144  arithmetic: + becomes -. exit 1
+  killed    engine.js:1144  arithmetic: + becomes -. exit 1
+  survived  engine.js:1144  number: 1 becomes 0
+  killed    engine.js:1147  compare: === becomes !==. exit 1
+  survived  engine.js:1148  number: 1 becomes 0
+  survived  engine.js:1148  arithmetic: + becomes -
+  survived  engine.js:1148  arithmetic: - becomes +
+  survived  engine.js:1148  number: 1 becomes 0
+  killed    engine.js:1153  condition: !inc.length becomes true. exit 1
+  survived  engine.js:1157  arithmetic: - becomes +
+  survived  engine.js:1157  number: 1 becomes 0
+  survived  engine.js:1160  boolean: false becomes true
+  killed    engine.js:1163  compare: === becomes !==. exit 1
+  killed    engine.js:1163  number: 1 becomes 0. exit 1
+  killed    engine.js:1165  compare: >= becomes >. exit 1
+  killed    engine.js:1165  number: 0 becomes 1. exit 1
+  killed    engine.js:1165  logic: && becomes ||. exit 1
+  killed    engine.js:1165  compare: <= becomes <. exit 1
+  killed    engine.js:1165  logic: && becomes ||. exit 1
+  killed    engine.js:1169  compare: === becomes !==. exit 1
+  killed    engine.js:1169  word: 'card' becomes 'pending'. exit 1
+  killed    engine.js:1169  word: 'card' becomes 'moved'. exit 1
+  killed    engine.js:1169  word: 'card' becomes 'cardRepay'. exit 1
+  killed    engine.js:1169  word: 'card' becomes 'a'. exit 1
+  survived  engine.js:1170  word: 'card' becomes 'pending'
+  survived  engine.js:1170  word: 'card' becomes 'a'
+  survived  engine.js:1171  compare: < becomes <=
+  killed    engine.js:1171  word: 'waiting' becomes 'pending'. exit 1
+  killed    engine.js:1171  word: 'waiting' becomes 'cardRepay'. exit 1
+  killed    engine.js:1171  word: 'waiting' becomes 'b'. exit 1
+  killed    engine.js:1171  compare: === becomes !==. exit 1
+  survived  engine.js:1171  number: 0 becomes 1
+  killed    engine.js:1171  word: 'cardRepay' becomes 'waiting'. exit 1
+  killed    engine.js:1171  word: 'cardRepay' becomes 'a'. exit 1
+  survived  engine.js:1171  word: 'moved' becomes 'card'
+  survived  engine.js:1171  word: 'moved' becomes 'pending'
+  survived  engine.js:1171  word: 'moved' becomes 'waiting'
+  survived  engine.js:1171  word: 'moved' becomes 'a'
+  survived  engine.js:1173  number: 0 becomes 1
+  survived  engine.js:1173  logic: || becomes &&
+  killed    engine.js:1174  logic: && becomes ||. exit 1
+  survived  engine.js:1174  logic: || becomes &&
+  killed    engine.js:1177  compare: === becomes !==. exit 1
+  killed    engine.js:1179  word: 'a' becomes 'card'. exit 1
+  killed    engine.js:1179  word: 'a' becomes 'waiting'. exit 1
+  killed    engine.js:1179  word: 'a' becomes 'b'. exit 1
+  survived  engine.js:1179  word: 'b' becomes 'cardRepay'
+  survived  engine.js:1179  word: 'b' becomes 'a'
+  survived  engine.js:1179  condition: !by.has(n) becomes true
+  killed    engine.js:1179  condition: !by.has(n) becomes false. exit 1
+  killed    engine.js:1179  number: 0 becomes 1. exit 1
+  killed    engine.js:1180  arithmetic: - becomes +. exit 1
+  survived  engine.js:1180  logic: || becomes &&
+  survived  engine.js:1180  number: 1 becomes 0
+  killed    engine.js:1181  number: 0 becomes 1. exit 1
+  killed    engine.js:1181  arithmetic: - becomes +. exit 1
+  killed    engine.js:1182  logic: || becomes &&. exit 1
+  killed    engine.js:1183  arithmetic: + becomes -. exit 1
+  killed    engine.js:1183  number: 0 becomes 1. exit 1
+  survived  engine.js:1185  word: 'waiting' becomes 'moved'
+  killed    engine.js:1186  number: 0 becomes 1. exit 1
+  killed    engine.js:1187  number: 1 becomes 0. exit 1
+  killed    engine.js:1188  compare: === becomes !==. exit 1
+  survived  engine.js:1189  number: 0 becomes 1
+  survived  engine.js:1192  word: 'purchase' becomes 'pending'
+  survived  engine.js:1192  word: 'purchase' becomes 'cardRepay'
+  survived  engine.js:1192  word: 'fee' becomes 'pending'
+  survived  engine.js:1192  word: 'fee' becomes 'waiting'
+  survived  engine.js:1192  word: 'fee' becomes 'moved'
+  survived  engine.js:1192  word: 'fee' becomes 'cardRepay'
+  survived  engine.js:1192  word: 'fee' becomes 'a'
+  survived  engine.js:1192  word: 'payment' becomes 'moved'
+  survived  engine.js:1192  word: 'payment' becomes 'a'
+  survived  engine.js:1192  word: 'payment' becomes 'moved'
+  survived  engine.js:1192  word: 'payment' becomes 'a'
+  survived  engine.js:1193  logic: && becomes ||
+  survived  engine.js:1195  condition: top becomes true
+  survived  engine.js:1200  number: 1 becomes 0
+  survived  engine.js:1201  number: 3 becomes 4
+  survived  engine.js:1203  arithmetic: - becomes +
+  survived  engine.js:1203  number: 0 becomes 1
+  killed    engine.js:1205  word: 'debt' becomes 'card'. exit 1
+  killed    engine.js:1205  word: 'debt' becomes 'cardRepay'. exit 1
+  killed    engine.js:1205  logic: && becomes ||. exit 1
+  killed    engine.js:1205  compare: === becomes !==. exit 1
+  killed    engine.js:1207  condition: repay becomes false. exit 1
+  killed    engine.js:1208  number: 0 becomes 1. exit 1
+  survived  engine.js:1212  number: 0 becomes 1
+  survived  engine.js:1215  logic: && becomes ||
+  killed    engine.js:1217  number: 1 becomes 0. exit 1
+  killed    engine.js:1217  arithmetic: - becomes +. exit 1
+  killed    engine.js:1219  arithmetic: - becomes +. exit 1
+  survived  engine.js:1219  logic: && becomes ||
+  killed    engine.js:1219  arithmetic: - becomes +. exit 1

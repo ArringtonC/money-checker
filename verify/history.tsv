@@ -1,0 +1,21 @@
+ts	id	event	commit	hash	note	result
+2026-12-07T03:42:47Z	own-number-answers	add	fd013e2	3e9394b455f95e14	Two accounts ending 7702 and three transfers: an answer links exactly the ticked transfers, unticked ones stay open, Not this one reopens exactly one, importing again keeps every answer, a number split across two accounts is never remembered, nothing is guessed, and withdrawn and money in never change	unchecked
+2026-12-07T03:42:47Z	card-payment-compare	add	fd013e2	3e9394b455f95e14	The 452.94 card payment counts once: as Debt payments with bank statements only, as Paid to my cards with the Chase statement in either import order; spending drops by exactly the payment and bank withdrawals never change	unchecked
+2026-12-07T03:42:47Z	own-number-answers	run	fd013e2	3e9394b455f95e14	exit 0, 1.6 s	holds
+2026-12-07T03:42:49Z	card-payment-compare	run	fd013e2	3e9394b455f95e14	exit 0, 0.2 s	holds
+2026-12-07T03:43:44Z	own-number-answers	mutate	fd013e2	3e9394b455f95e14	killed 49, survived 53, invalid 0. 102 planted. Report in verify/mutation/own-number-answers.txt	killed 49 of 102
+2026-12-07T03:45:46Z	own-number-answers	run	fd013e2	3e9394b455f95e14	exit 0, 5.6 s	holds
+2026-12-07T03:48:18Z	own-number-answers	mutate	fd013e2	3e9394b455f95e14	killed 71, survived 31, invalid 0. 102 planted. Report in verify/mutation/own-number-answers.txt	killed 71 of 102
+2026-12-07T03:48:18Z	card-payment-compare	run	fd013e2	3e9394b455f95e14	exit 0, 0.2 s	holds
+2026-12-07T03:48:27Z	card-payment-compare	mutate	fd013e2	3e9394b455f95e14	killed 52, survived 68, invalid 0. 120 planted of 336 possible, seed 7. Report in verify/mutation/card-payment-compare.txt	killed 52 of 120
+2026-12-07T03:49:01Z	card-payment-compare	amend	fd013e2	3e9394b455f95e14	was {"property":"The 452.94 card payment counts once: as Debt payments with bank statements only, as Paid to my cards with the Chase statement in either import order; spending drops by exactly the payment and bank withdrawals never change","covers":"engine.js","command":"node --test --test-name-pattern=452.94 tests/engine.test.js","level":"sampled"} evidence: added whole-result checks of every comparison line	unchecked
+2026-12-07T03:49:01Z	own-number-answers	run	fd013e2	3e9394b455f95e14	exit 0, 5.9 s	holds
+2026-12-07T03:49:07Z	card-payment-compare	run	fd013e2	3e9394b455f95e14	exit 0, 0.2 s	holds
+2026-12-07T03:51:53Z	own-number-answers	mutate	fd013e2	3e9394b455f95e14	killed 74, survived 28, invalid 0. 102 planted. Report in verify/mutation/own-number-answers.txt	killed 74 of 102
+2026-12-07T03:52:01Z	card-payment-compare	mutate	fd013e2	3e9394b455f95e14	killed 66, survived 54, invalid 0. 120 planted of 336 possible, seed 7. Report in verify/mutation/card-payment-compare.txt	killed 66 of 120
+2026-12-07T04:01:47Z	own-number-answers	run	fd013e2	708f1e96a11a4055	exit 0, 5.8 s	holds
+2026-12-07T04:01:53Z	card-payment-compare	run	fd013e2	708f1e96a11a4055	exit 0, 0.2 s	holds
+2026-12-07T04:01:53Z	own-number-answers	sync	fd013e2	708f1e96a11a4055	read the changes: answeredNumbers now lists split numbers (display only), questions with two account choices rank first, a leftover transfer is asked next (screen only). None changes what answerOwn, reopenOwn or addStatement do to the state the model describes.	holds
+2026-12-07T04:01:53Z	card-payment-compare	sync	fd013e2	708f1e96a11a4055	read the changes: same as above; compareSpending is unchanged since the whole-result checks were added	holds
+2026-12-07T04:04:51Z	own-number-answers	mutate	fd013e2	708f1e96a11a4055	killed 80, survived 40, invalid 0. 120 planted. Report in verify/mutation/own-number-answers.txt	killed 80 of 120
+2026-12-07T04:04:59Z	card-payment-compare	mutate	fd013e2	708f1e96a11a4055	killed 66, survived 54, invalid 0. 120 planted of 336 possible, seed 7. Report in verify/mutation/card-payment-compare.txt	killed 66 of 120

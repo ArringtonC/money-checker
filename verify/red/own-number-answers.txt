@@ -1,0 +1,43 @@
+# made by 100x verify mutate
+# command: node verify/check-own.mjs
+# defect: engine.js:666 condition: lib.ownNot?.[t.id] becomes true
+# exit: 1
+# digest: 059d9647106ac611
+FAIL  own-number-answers. a planted defect made the check fail at engine.js:666: condition: lib.ownNot?.[t.id] becomes true (exit 1)
+Model account-number answers, two accounts ending 7702, three transfers. 466 states, 3886 transitions, deepest path 6.
+Exhaustive. Every reachable state was visited, so a pass is a proof for this model and these bounds.
+  assumes one checking statement, three transfers to XXXX7702, one purchase, one deposit; two accounts of yours end in 7702
+  assumes an answer ticks any subset of the open transfers and names House Fund, Kids Fund, or someone else
+  assumes one person, one browser: no concurrent answers
+  assumes no liveness line: a person may reopen answers forever; one-answer-can-close-every-open-transfer checks that finishing is always one answer away
+  assumes reimport is not asked which fields it pins: importing the same statement again only replaces it with an equal copy
+  assumes arrive is not asked which fields it pins: it only adds the next statement; the invariants judge what the new transfer becomes
+pass  inv:totals-never-move. 466 states checked, exhaustive
+pass  inv:one-question-lists-exactly-the-open-transfers. 466 states checked, exhaustive
+pass  inv:two-accounts-never-guessed. 466 states checked, exhaustive
+FAIL  inv:new-transfer-follows-the-answer. the new transfer did not follow the remembered answer, or was guessed (and 51 more). Steps: answer({"ids":["r0"],"ref":"id:h"}), arrive.
+pass  inv:december-adds-only-the-new-transfer. 466 states checked, exhaustive
+pass  inv:one-answer-can-close-every-open-transfer. 466 states checked, exhaustive
+pass  inv:split-number-not-remembered. 466 states checked, exhaustive
+pass  inv:split-is-what-the-app-says. 466 states checked, exhaustive
+pass  guard:answer. 13980 enabled and refused cases agree with the implementation, every refusal an error, exhaustive
+pass  post:answer. 1821 transitions checked, exhaustive
+pass  pinned:answer. links, ownRefs, ownNot, notOwnRefs, linkSkip pinned. Each was asked against up to 8 other values, a sample and not a proof, and the model holds more values of links and ownNot than the 8 it was asked with
+pass  values:answer. tried [{"ids":[],"ref":"id:h"},{"ids":[],"ref":"id:k"},{"ids":[],"ref":null},{"ids":["r0"],"ref":"id:h"},{"ids":["r0"],"ref":"id:k"},{"ids":["r0"],"ref":.... They are not all numbers, so zero, a negative and a fraction are not asked for
+pass  guard:reopen. 2796 enabled and refused cases agree with the implementation, every refusal an error, exhaustive
+pass  post:reopen. 1001 transitions checked, exhaustive
+pass  pinned:reopen. links, ownNot, linkSkip pinned. Each was asked against up to 8 other values, a sample and not a proof, and the model holds more values of links and ownNot than the 8 it was asked with
+pass  values:reopen. tried ["r0","r1","r2","r3","food","nope"]. They are not all numbers, so zero, a negative and a fraction are not asked for
+pass  guard:reimport. 466 enabled and refused cases agree with the implementation, every refusal an error, exhaustive
+pass  post:reimport. 466 transitions checked, exhaustive
+pass  pinned:reimport. left out on purpose: importing the same statement again only replaces it with an equal copy
+pass  guard:arrive. 466 enabled and refused cases agree with the implementation, every refusal an error, exhaustive
+pass  post:arrive. 156 transitions checked, exhaustive
+pass  pinned:arrive. left out on purpose: it only adds the next statement; the invariants judge what the new transfer becomes
+pass  guard:forget. 932 enabled and refused cases agree with the implementation, every refusal an error, exhaustive
+pass  post:forget. 442 transitions checked, exhaustive
+pass  pinned:forget. links, ownRefs, ownNot, linkSkip, notOwnRefs pinned. Each was asked against up to 7 other values, a sample and not a proof, and the model holds more values of links and ownNot than the 8 it was asked with
+pass  values:forget. tried ["7702","9999"]. They are not all numbers, so zero, a negative and a fraction are not asked for
+pass  pure. no apply changed its input
+pass  deadlock. every state has a step or is a stopping point, exhaustive
+pass  coverage. every step was possible somewhere, 5 of 5
