@@ -233,7 +233,7 @@ views.welcome = () => `
       <li><b>Open a month.</b> <span>See money in, money out, and how it compares with last month.</span></li>
     </ol>
     <form class="row" data-form="addProfile"><label class="sr" for="newName">Name</label><input type="text" id="newName" name="name" placeholder="Name" required maxlength="40" autofocus><button class="pri">Start</button></form>
-    <p class="muted small">Everything stays in this browser on this computer. Nothing is uploaded.</p>
+    <p class="muted small">Everything stays in this browser on this computer. Money Checker uploads nothing.</p>
   </section>`;
 
 // ---------- Getting started: a few easy steps for a new user. Cut: delete guideBox() and its calls, and the views.welcome steps list. ----------
@@ -274,7 +274,7 @@ function emptyStart() {
       <ol><li>Sign in to your bank's website or app.</li><li>Open <b>Statements</b>. Some banks call it <b>Documents</b>.</li><li>Download each monthly statement as a PDF. Two or more months let you compare them.</li></ol>
       <p class="muted small">Money Checker reads Redstone Federal Credit Union and Chase credit card statements today. From another bank, add the PDF anyway. It waits in your folder until it can be read.</p></details>
     <div class="dropzone"><b>Drop PDFs here</b>${fileButton('Choose files', 'pri')}</div>
-    <p class="muted small">Use the PDFs from your bank's website. I read them in this browser. They are never sent anywhere.</p>
+    <p class="muted small">Use the PDFs from your bank's website. I read them in this browser and never send them anywhere.</p>
     ${window.MC_SAMPLES ? `<p class="small">Just looking? <button class="link" data-act="samples" data-v="cu">Try it with made-up statements</button></p>` : ''}
   </section>`;
 }
@@ -746,13 +746,13 @@ views.accounts = () => {
   let html = U.reviewFrom ? `<button class="link back" data-act="endReview">‹ ${back}</button>` : '';
   const scope = U.reviewMonth != null ? monthWord(U.reviewMonth) : 'all months';
   html += `<h1 class="serif">${U.review ? `Review ${scope}` : 'Accounts'}</h1>`;
-  if (U.review && qs.length) html += `<p class="muted small">Optional. An answer only sorts an amount; your totals stay the same.</p>` + answerResultAll() + questionCard(qs, `Review ${scope}`);
+  if (U.review && qs.length) html += `<p class="muted small">Optional. An answer only sorts an amount. Your totals stay the same.</p>` + answerResultAll() + questionCard(qs, `Review ${scope}`);
   else if (U.review) html += answerResultAll() + `<p>Nothing left to review in ${scope}.</p><p><button class="pri" data-act="endReview">${U.reviewFrom ? `Back to ${esc(back)}` : 'Done'}</button></p>`;
   else {
     html += answerResultAll();
     const kinds = {}; for (const q of qs) kinds[q.kindWord] = (kinds[q.kindWord] || 0) + 1;
     // Accounts first. The questions are one optional row under them; the full list folds away.
-    const cta = qs.length ? `<section class="reviewcta"><div class="spread"><div><b>Review transactions · ${plural(qs.length, 'question')}</b><span class="muted small">Optional. ${Object.entries(kinds).map(([k, n]) => plural(n, k)).join(', ')}.</span></div><button class="pri" data-act="startReview" data-all="1">Review</button></div>
+    const cta = qs.length ? `<section class="reviewcta"><div class="spread"><div><b>Review transactions · ${plural(qs.length, 'question')}</b><span class="muted small">Optional. ${(e => e.slice(0, 3).map(([k, n]) => plural(n, k)).join(', ') + (e.length > 3 ? ' and more' : ''))(Object.entries(kinds).sort((a, b) => b[1] - a[1]))}.</span></div><button class="pri" data-act="startReview" data-all="1">Review</button></div>
       <details class="qall" ${U.qall ? 'open' : ''} data-toggle="qall"><summary>See all ${qs.length}</summary><ul class="acctlist">${qs.map(q => `<li><div><b>${esc(q.short)}</b>${q.later ? '<span class="muted small">skipped for now</span>' : ''}</div><button data-act="startReview" data-q="${esc(q.id)}">Answer</button></li>`).join('')}</ul></details></section>`
       : `<p class="muted">Nothing to review. Every transaction is sorted.</p>`;
     html += `<ul class="acctlist">${list.map(a => {
@@ -1097,7 +1097,7 @@ function answer(q, v) {
 
 // ---------- actions ----------
 const act = {
-  view: el => { U.review = false; go(el.dataset.v); },
+  view: el => { U.review = false; U.reviewFrom = null; go(el.dataset.v); },
   samples: el => fromSamples(el.dataset.v),
   month: el => { if (el.dataset.v === '') return; U.month = +el.dataset.v; U.detail = null; U.tx = null; U.answered = null; U.qDone = 0; render(); },
   viewMonth: el => { U.month = +el.dataset.v; U.acct = ''; U.notice = null; go('month'); },

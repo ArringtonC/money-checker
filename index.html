@@ -315,6 +315,16 @@ body.no-side .shell{grid-template-columns:minmax(0,1fr)}
 .reviewcta .spread>div{display:grid;gap:2px}
 .qall summary{color:var(--teal);cursor:pointer;font-weight:600;padding:10px 0}
 @media (max-width:760px){button.link{padding-block:12px;margin-block:-12px}}
+
+/* pass 2: craft */
+@keyframes mcIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+.answered,.importbox,.guide,.qcard{animation:mcIn .2s ease-out}
+ol.steps li::before{transition:background .2s ease-out,border-color .2s ease-out,color .2s ease-out}
+.picklist li{transition:background .15s ease-out}
+.picklist li:has(input:not(:checked)){background:var(--faint)}
+.picklist li:has(input:not(:checked)) .pl{color:var(--muted);text-decoration:line-through}
+.changeone summary{color:var(--teal);cursor:pointer}
+@media (prefers-reduced-motion:reduce){.answered,.importbox,.guide,.qcard{animation:none}}
 </style>
 </head>
 <body>
@@ -334,8 +344,8 @@ body.no-side .shell{grid-template-columns:minmax(0,1fr)}
 <script src="vendor/pdf.min.js"></script>
 <!-- Loaded as a plain script so pdf.js runs without a worker; a worker cannot start from a local file. -->
 <script src="vendor/pdf.worker.min.js"></script>
-<script src="engine.js?v=16"></script>
-<script src="samples.js?v=16"></script>
-<script src="app.js?v=16"></script>
+<script src="engine.js?v=17"></script>
+<script src="samples.js?v=17"></script>
+<script src="app.js?v=17"></script>
 </body>
 </html>
