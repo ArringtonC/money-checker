@@ -71,3 +71,11 @@ ts	id	event	commit	hash	note	result
 2026-12-07T14:21:50Z	recurring-is-a-label	run	3818fb1	f5d2f52e3e30c4ae	exit 0, 0.3 s	holds
 2026-12-07T14:21:50Z	own-number-answers	run	3818fb1	f5d2f52e3e30c4ae	exit 0, 5.6 s	holds
 2026-12-07T14:21:56Z	card-payment-compare	run	3818fb1	f5d2f52e3e30c4ae	exit 0, 0.2 s	holds
+2026-12-07T14:22:45Z	find-every-line	run	e29dece	f5d2f52e3e30c4ae	exit 0, 0.3 s	holds
+2026-12-07T14:22:46Z	find-every-line	sync	e29dece	f5d2f52e3e30c4ae	round 3: UI changes and the partial-month shape in recurringMonth; check reran green before sync	holds
+2026-12-07T14:22:46Z	recurring-is-a-label	run	e29dece	f5d2f52e3e30c4ae	exit 0, 0.3 s	holds
+2026-12-07T14:22:46Z	recurring-is-a-label	sync	e29dece	f5d2f52e3e30c4ae	round 3: UI changes and the partial-month shape in recurringMonth; check reran green before sync	holds
+2026-12-07T14:22:46Z	own-number-answers	run	e29dece	f5d2f52e3e30c4ae	exit 0, 5.9 s	holds
+2026-12-07T14:22:52Z	own-number-answers	sync	e29dece	f5d2f52e3e30c4ae	round 3: UI changes and the partial-month shape in recurringMonth; check reran green before sync	holds
+2026-12-07T14:22:52Z	card-payment-compare	run	e29dece	f5d2f52e3e30c4ae	exit 0, 0.2 s	holds
+2026-12-07T14:22:52Z	card-payment-compare	sync	e29dece	f5d2f52e3e30c4ae	round 3: UI changes and the partial-month shape in recurringMonth; check reran green before sync	holds
