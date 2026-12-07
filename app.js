@@ -224,12 +224,37 @@ function sharesOf(list) {
 const signedDollars = n => (n < 0 ? '−' : '+') + M.dollars(Math.abs(n));
 
 views.welcome = () => `
-  <section class="empty">
-    <h1 class="serif">Who is this for?</h1>
-    <p>Each person gets a profile. A profile holds that person's statements and answers.</p>
+  <section class="empty welcome">
+    <h1 class="serif">Money Checker</h1>
+    <p class="lede">See where your money went, from your bank statement PDFs.</p>
+    <ol class="steps">
+      <li class="next"><b>Name this profile.</b> <span>Your name, or the name of the person whose statements these are.</span></li>
+      <li><b>Add your statement PDFs.</b> <span>Download them from your bank's website first.</span></li>
+      <li><b>Open a month.</b> <span>See money in, money out, and how it compares with last month.</span></li>
+    </ol>
     <form class="row" data-form="addProfile"><label class="sr" for="newName">Name</label><input type="text" id="newName" name="name" placeholder="Name" required maxlength="40" autofocus><button class="pri">Start</button></form>
-    <p class="muted small">Profiles stay in this browser on this computer. Nothing is sent anywhere.</p>
+    <p class="muted small">Everything stays in this browser on this computer. Nothing is uploaded.</p>
   </section>`;
+
+// ---------- Getting started: a few easy steps for a new user. Cut: delete guideBox() and its calls, and the views.welcome steps list. ----------
+const markStep = k => { if (lib && !lib.guide?.[k]) { lib.guide = { ...(lib.guide || {}), [k]: true }; saveLib(); } };
+function guideSteps() {
+  const months = MC.monthsCovered(lib), last = months[months.length - 1], nq = MC.openQuestions(lib).length, g = lib.guide || {};
+  return [
+    { k: 'add', label: 'Add your statements', done: lib.statements.length > 0 },
+    { k: 'month', label: 'Open your latest month', help: 'Money in, money out, and where it went.', done: !!g.month, act: last != null ? `<button class="pri" data-act="viewMonth" data-v="${last}">Open ${monthWord(last)}</button>` : '' },
+    ...(months.length > 1 ? [{ k: 'compare', label: 'Compare spending with the month before', help: 'The same days of both months, side by side.', done: !!g.compare, act: `<button class="pri" data-act="guideCompare" data-v="${last}">Compare ${monthWord(last)}</button>` }] : []),
+    { k: 'review', label: 'Answer a few questions (optional)', help: 'When a statement can\'t tell where money went, I ask. Your totals never change.', done: !!g.review || !nq, act: nq ? `<button class="pri" data-act="startReview" data-all="1">Answer questions</button>` : '' },
+  ];
+}
+function guideBox() {
+  if (!lib?.statements.length || lib.guide?.hidden) return '';
+  const steps = guideSteps(), done = steps.filter(x => x.done).length, next = steps.find(x => !x.done);
+  if (!next) return '';
+  return `<section class="guide" aria-label="Getting started"><div class="spread"><b>Getting started · ${done} of ${steps.length} done</b><button class="link small" data-act="hideGuide">Hide</button></div>
+    <ol class="steps">${steps.map(x => `<li class="${x.done ? 'done' : x === next ? 'next' : ''}"><b>${esc(x.label)}</b>${x === next && x.help ? ` <span>${esc(x.help)}</span>` : ''}</li>`).join('')}</ol>
+    ${next.act ? `<div class="row">${next.act}</div>` : ''}</section>`;
+}
 
 const FOLDER = '<svg class="fi" viewBox="0 0 24 20" aria-hidden="true"><path d="M1 3.5A2.5 2.5 0 0 1 3.5 1h5.2l2.3 2.4h9.5A2.5 2.5 0 0 1 23 5.9v10.6a2.5 2.5 0 0 1-2.5 2.5h-17A2.5 2.5 0 0 1 1 16.5z"/></svg>';
 const bigFolder = '<span class="folder" aria-hidden="true"><span class="tab"></span><span class="back"></span><span class="paper"></span><span class="paper p2"></span><span class="front"></span></span>';
@@ -242,7 +267,10 @@ function emptyStart() {
   return `<section class="empty home" data-drop>
     ${bigFolder}
     <h1 class="serif">Statements</h1>
-    <p class="strong">Add your first statement</p>
+    <p class="strong">Step 2 of 3: add your statement PDFs</p>
+    <details class="howto"><summary>How do I get my statement PDF?</summary>
+      <ol><li>Sign in to your bank's website or app.</li><li>Open <b>Statements</b>. Some banks call it <b>Documents</b>.</li><li>Download each monthly statement as a PDF. Two or more months let you compare them.</li></ol>
+      <p class="muted small">Money Checker reads Redstone Federal Credit Union and Chase credit card statements today. From another bank, add the PDF anyway. It waits in your folder until it can be read.</p></details>
     <div class="dropzone"><b>Drop PDFs here</b>${fileButton('Choose files', 'pri')}</div>
     <p class="muted small">Use the PDFs from your bank's website. I read them in this browser. They are never sent anywhere.</p>
     ${window.MC_SAMPLES ? `<p class="small">Just looking? <button class="link" data-act="samples" data-v="cu">Try it with a made-up statement</button></p>` : ''}
@@ -266,7 +294,8 @@ views.home = () => {
     <button class="folderbtn" data-act="view" data-v="years">${bigFolder}<span class="serif h1">Statements</span>
       <span class="muted small">${plural(files.length, 'file')}${nw ? ` · ${nw} waiting` : ''} · ${span(all[0][0], all[all.length - 1][1])}, ${D.year(all[all.length - 1][1])}</span></button>
     ${readyLine()}
-    <div class="row center"><button class="${waiting().some(w => w.ready) ? '' : 'pri'}" data-act="view" data-v="years">Open</button>${fileButton('Add PDFs', '')}</div>
+    ${guideBox()}
+    <div class="row center"><button class="${waiting().some(w => w.ready) || guideBox() ? '' : 'pri'}" data-act="view" data-v="years">Open</button>${fileButton('Add PDFs', '')}</div>
     <p class="muted small">${dropHint}</p>
   </section>`;
 };
@@ -274,6 +303,7 @@ views.years = () => {
   if (!lib.statements.length) return views.home();
   return `${back('home', 'Statements')}
   ${importBox()}${U.importResult ? '' : readyLine()}
+  ${U.importResult ? '' : guideBox()}
   <h1 class="serif withicon">${FOLDER} Statements</h1>
   <ul class="months">${yearsOf().map(y => { const ms = monthsOf(y);
     return `<li><button class="monthrow" data-act="openYear" data-v="${y}"><span class="ll">${FOLDER}<span class="lt"><b class="serif">${y}</b><span class="muted small">${plural(ms.length, 'month')} · ${ms.slice().reverse().map(monthWord).join(', ')}</span></span></span>${chev}</button></li>`; }).join('')}</ul>
@@ -404,7 +434,9 @@ views.month = () => {
   const outRows = byDate([...paidRows, ...movedOutRows, ...g.unknownOut.rows]), inRows = byDate([...g.income.rows, ...g.unknownIn.rows]);
   const nq = MC.openQuestions(lib, U.month).length;
   U.year = D.year(U.month);
+  markStep('month');
   return `${back('year', String(U.year))}
+  ${guideBox()}
   <header class="mhead">
     <div class="mnav">
       <button class="icon" data-act="month" data-v="${prev ?? ''}" ${prev == null ? 'disabled' : ''} aria-label="Previous month">‹</button>
@@ -442,6 +474,7 @@ views.spend = () => {
   if (!lib.statements.length) return emptyStart();
   if (U.month == null) U.month = MC.latestMonth(lib);
   const r = MC.compareSpending(lib, U.month, U.acct || null), sp = x => span(x[0], x[1]);
+  markStep('compare');
   const top = `<button class="link back" data-act="view" data-v="month">‹ ${D.monthName(U.month)}${U.acct ? ` · ${esc(MC.accountLabel(lib.statements.find(s => s.accountKey === U.acct)))}` : ''}</button>
     <h1 class="serif">Compare spending</h1>`;
   if (!r.ok) return top + `<p class="pending">${esc(r.text)}</p>`;
@@ -732,6 +765,7 @@ views.accounts = () => {
         <button data-act="conn" data-v="${esc(a.ref)}" aria-expanded="${open}">${open ? 'Hide' : 'View payments'}</button>
         ${open ? `<div class="detail wide">${txList([...paid, ...got].flatMap(e => e.rows))}</div>` : ''}</li>`;
     }).join('')}</ul>`;
+    html += answeredNumbersBox(); // feature: answered account numbers. Cut: delete this line and answeredNumbersBox().
     const moves = conns.filter(e => e.from.startsWith('imp:') && e.to.startsWith('imp:'));
     if (moves.length) html += `<section class="block"><h2 class="serif">Moved between your accounts</h2><ul class="lines">${moves.map(e => { const k = e.from + '>' + e.to;
       return `<li><button class="line ${U.openConn === k ? 'on' : ''}" data-act="conn" data-v="${esc(k)}"><span class="ll">${esc(e.fromName)} → ${esc(e.toName)}<span class="muted small">${span(Math.min(...e.rows.map(t => t.posted)), Math.max(...e.rows.map(t => t.posted)))} · ${plural(e.rows.length / 2, 'transfer')} · not spending</span></span><span class="la">${M.dollars(e.cents)}</span></button>
@@ -740,6 +774,13 @@ views.accounts = () => {
   html += statementReview();
   return html;
 };
+/** Account numbers you answered, each with "Ask me again" so a wrong answer is easy to take back. */
+function answeredNumbersBox() {
+  const list = MC.answeredNumbers(lib); if (!list.length) return '';
+  return `<section class="block"><h2 class="serif">Account numbers you answered</h2><ul class="acctlist">${list.map(e => `<li><div><b>••${esc(e.k)} · ${e.mine ? `your ${esc(MC.accountName(lib, e.ref).replace(/ ••\d+$/, ''))}` : "someone else's"}</b>
+    <span class="muted small">${plural(e.rows.length, 'transfer')} · ${M.dollars(e.rows.reduce((n, t) => n + Math.abs(t.amount), 0))} · ${span(e.rows[0].posted, e.rows[e.rows.length - 1].posted)}</span></div>
+    <button data-act="forgetNumber" data-v="${esc(e.k)}">Ask me again</button></li>`).join('')}</ul></section>`;
+}
 function answerResultAll() {
   const r = U.answered; if (!r) return '';
   const keep = U.month; U.month = r.month; const html = answerResult(); U.month = keep; return html;
@@ -1057,6 +1098,8 @@ const act = {
   viewMonth: el => { U.month = +el.dataset.v; U.acct = ''; U.notice = null; go('month'); },
   closeImport: () => { U.lastImport = null; render(); },
   closeImportBox: () => { U.importResult = null; render(); },
+  forgetNumber: el => { const k = el.dataset.v, e = MC.answeredNumbers(lib).find(x => x.k === k); if (!e) return; const snap = before({ t: e.rows[e.rows.length - 1] });
+    MC.forgetNumber(lib, k); answered(snap, `I will ask about ••${k} again: ${plural(e.rows.length, 'transfer')} ${e.rows.length === 1 ? 'is' : 'are'} open.`, { plain: true }); },
   // "Not this one": reopen one transfer; the others keep their answer. Undo puts it back.
   reopen: el => { const t = txById(el.dataset.id); if (!t) return; const snap = before({ t }); MC.reopenOwn(lib, t.id);
     U.tx = null; answered(snap, `The ${M.dollars(Math.abs(t.amount))} transfer on ${D.short(t.posted)} is open again. I will ask about it on its own.`, { plain: true }); },
@@ -1093,7 +1136,9 @@ const act = {
     U.answered = { ...U.answered, thisTime: null, remember: 'Only this payment. I will ask about the next one.' }; saveLib(); render(); },
   billAll: () => { const b = U.answered?.billAll; if (!b) return; setBills([...lib.billMerchants, b.m]); U.answered = { ...U.answered, billAll: null, remember: `Every ${b.name} payment counts as a bill.` }; render(); },
   qyes: el => { U.qyes = el.dataset.q; U.qnew = MC.accountList(lib).some(a => a.type === 'card') ? null : el.dataset.q; render(); },
-  startReview: el => { if (U.view !== 'accounts') U.reviewFrom = U.view; U.reviewMonth = el?.dataset?.month ? +el.dataset.month : el?.dataset?.all || !['month', 'patterns'].includes(U.view) ? null : U.month; U.review = true; U.view = 'accounts'; U.qFocus = el?.dataset?.q || null; U.answered = null; U.qDone = 0; render(); window.scrollTo(0, 0); },
+  hideGuide: () => { lib.guide = { ...(lib.guide || {}), hidden: true }; saveLib(); render(); },
+  guideCompare: el => { U.month = +el.dataset.v; U.acct = ''; go('spend'); },
+  startReview: el => { markStep('review'); if (U.view !== 'accounts') U.reviewFrom = U.view; U.reviewMonth = el?.dataset?.month ? +el.dataset.month : el?.dataset?.all || !['month', 'patterns'].includes(U.view) ? null : U.month; U.review = true; U.view = 'accounts'; U.qFocus = el?.dataset?.q || null; U.answered = null; U.qDone = 0; render(); window.scrollTo(0, 0); },
   endReview: () => { U.review = false; U.reviewMonth = null; U.answered = U.reviewFrom === 'spend' && U.undo ? U.answered : null; /* Compare spending keeps the last answer and its Undo */ U.qFocus = null; if (U.reviewFrom) { U.view = U.reviewFrom; U.reviewFrom = null; } render(); window.scrollTo(0, 0); },
   unpair: el => { const p = lib.pairs.find(x => x.out === el.dataset.out) || MC.transferPairs(lib).confirmed.find(x => x.out.id === el.dataset.out && x.how === 'statements');
     if (p) { lib.pairs = lib.pairs.filter(x => x !== p); lib.notPairs.push((p.out.id || p.out) + '>' + (p.in.id || p.in)); } U.tx = null; saveLib(); render(); },

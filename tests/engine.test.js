@@ -774,3 +774,15 @@ test('control: a statement with every account number answered or matched asks no
   const lib = MC.newLibrary(); (await readAll('sample-bank-checking-2026-11-03.pdf')).forEach(s => MC.addStatement(lib, s));
   assert.equal(ownQs(lib).length, 0);
 });
+
+test('account numbers you answered: listed with their transfers; "Ask me again" reopens all of them and keeps totals', async () => {
+  const lib = await threeTransfers(), q = ownQs(lib).find(x => x.digits.endsWith('7702')), ids = q.rows.map(t => t.id), before = totalsOf(lib);
+  lib.accounts.push({ id: 'h', name: 'House Fund', type: 'savings', last4: null });
+  MC.answerOwn(lib, ids, ids, 'id:h');
+  const list = MC.answeredNumbers(lib).find(e => e.k === '7702');
+  assert.equal(list.mine, true); assert.equal(list.rows.length, 3);
+  MC.forgetNumber(lib, '7702');
+  assert.deepEqual(ownQs(lib).find(x => x.digits.endsWith('7702')).rows.map(t => t.id), ids, 'all three asked again, as one question');
+  assert.ok(!MC.answeredNumbers(lib).some(e => e.k === '7702'));
+  assert.deepEqual(totalsOf(lib), before);
+});

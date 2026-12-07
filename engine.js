@@ -689,6 +689,23 @@ function answerOwn(lib, all, ids, ref) {
   }
   if (k) { if (ref) { lib.ownRefs[k] = ref; delete lib.notOwnRefs[k]; } else { lib.notOwnRefs[k] = true; delete lib.ownRefs[k]; } }
 }
+/** Every account number you answered about, with its answer and its transfers, newest number first. */
+function answeredNumbers(lib) {
+  const by = new Map(), add = (k, ref) => by.set(k, { k, ref, mine: !!ref, rows: [] });
+  for (const [k, ref] of Object.entries(lib.ownRefs || {})) add(k, ref);
+  for (const k of Object.keys(lib.notOwnRefs || {})) if (!by.has(k)) add(k, null);
+  for (const t of allTxns(lib)) { const k = numberOf(t), e = k && by.get(k); if (e && !lib.ownNot?.[t.id]) e.rows.push(t); }
+  return [...by.values()].filter(e => e.rows.length);
+}
+/** "Ask me again" for a whole number: forget its answer and reopen every transfer to or from it. Totals never change. */
+function forgetNumber(lib, k) {
+  for (const t of allTxns(lib)) if (numberOf(t) === k) {
+    if (lib.links[t.id] && isOwnRef(lib, lib.links[t.id].account)) delete lib.links[t.id];
+    if (lib.linkSkip[t.id] === 'no') delete lib.linkSkip[t.id];
+    if (lib.ownNot) delete lib.ownNot[t.id];
+  }
+  if (lib.ownRefs) delete lib.ownRefs[k]; if (lib.notOwnRefs) delete lib.notOwnRefs[k];
+}
 /** "Not this one": reopen one transfer you answered (or that was remembered). Every other row keeps its answer. */
 function reopenOwn(lib, id) {
   const t = allTxns(lib).find(x => x.id === id);
@@ -1295,6 +1312,6 @@ const MC = { D, M, FLAG_WORDS, LAYOUT, LAYOUTS, ReadError, linesFromItems, readP
   computedClosing, difference, addStatement, mergeRanges, gaps, coverage, KINDS, KIND_TITLE, merchant, classifier, kind, category,
   suspectedBills, payrollCandidates, buildCycles, containing, dayNumber, totals, categories, rowsInCycle, rowsInMonth, compare,
   monthReport, repeatAcross, transferPairs, moveStatus, rememberedOwn, isOwnRef, payeeWords, payee, titled, displayName, likelyBills, group, isChecked, openQuestions, ACCOUNT_TYPES, accountList, accountName, linkQuestions, linkGroups, linkRows, connections, GROUPS, GROUP_TITLE, monthCoverage, accountStatus, importSummary, monthsCovered, latestMonth,
-  monthOverview, monthObservation, monthPaychecks, compareSpending, investKey, answerOwn, reopenOwn, numberOf, saidNotOwn, EXPORT_FORMAT, EXPORT_VERSION, fileName, exportFile, validateExport };
+  monthOverview, monthObservation, monthPaychecks, compareSpending, investKey, answerOwn, reopenOwn, numberOf, saidNotOwn, answeredNumbers, forgetNumber, EXPORT_FORMAT, EXPORT_VERSION, fileName, exportFile, validateExport };
 if (typeof module !== 'undefined' && module.exports) module.exports = MC; else root.MC = MC;
 })(this);
