@@ -1384,32 +1384,53 @@ function validateExport(f) {
 
 // ---------- Find any row: by name, by the bank's own words, or by amount. Finding never depends on how a row is sorted. ----------
 /** "$30.58", "30.58" and "30" find a $30.58 row; "klemm" finds "ZQX*KLEMM 8841". Every word must match. */
+const MONTHS3 = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+const MONTH_WORD = '(january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec)';
+/** The words of a search, as the engine and the highlight both read them. "nov 20" stays one word; a sign before an amount is dropped. */
+function searchWords(q) {
+  return String(q || '').toLowerCase().replace(/\$/g, ' ').replace(/(\d),(\d)/g, '$1$2')
+    .replace(new RegExp(`(?<![a-z])${MONTH_WORD}\\.?\\s+(\\d{1,2})(?![\\d/])`, 'g'), (m, mo, d) => `${mo.slice(0, 3)}_${d}`)
+    .split(/\s+/).map(w => w.replace(/^[-−+]+(?=\d)/, '')).filter(Boolean);
+}
+/** Does one search word name this row's date? "nov_20", "11/20", "11/20/26", "11/20/2026", "2026-11-20". */
+function dateHit(t, w) {
+  const p = D.iso(t.posted), y = p.slice(0, 4), m = +p.slice(5, 7), d = +p.slice(8);
+  return [`${MONTHS3[m - 1]}_${d}`, p, `${m}/${d}`, `${p.slice(5, 7)}/${p.slice(8)}`, `${m}/${d}/${y}`, `${m}/${d}/${y.slice(2)}`, `${p.slice(5, 7)}/${p.slice(8)}/${y}`, `${p.slice(5, 7)}/${p.slice(8)}/${y.slice(2)}`].includes(w);
+}
+/** Does one search word match this row's amount? "30.58" and "30.5" by start, "30" by whole dollars. */
+function amountHit(t, w) {
+  const amt = (Math.abs(t.amount) / 100).toFixed(2);
+  return /^\d+\.\d{0,2}$/.test(w) ? amt.startsWith(w) : /^\d+$/.test(w) && amt.split('.')[0] === w;
+}
 function findTxns(lib, { q = '', from = null, to = null, account = null } = {}) {
   // "−30.58", "-$30.58" and "+22.80" are typed the way the list prints them: the sign is dropped before the amount test.
-  // "nov 20" stays one word, so a lone number never matches a date.
-  const ko = keyOf(lib), words = String(q).toLowerCase().replace(/\$/g, ' ').replace(/(\d),(\d)/g, '$1$2').replace(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})\b/g, '$1_$2')
-    .split(/\s+/).map(w => w.replace(/^[-−+]+(?=\d)/, '')).filter(Boolean);
-  const hit = (t, w) => {
-    const amt = (Math.abs(t.amount) / 100).toFixed(2);
-    if (/^\d+\.\d{0,2}$/.test(w) && amt.startsWith(w)) return true;
-    if (/^\d+$/.test(w) && amt.split('.')[0] === w) return true;
-    const p = D.iso(t.posted); // "nov 20", "11/20" and "2026-11-20" find the day
-    if (/_|\/|^\d{4}-\d{2}-\d{2}$/.test(w)) return [D.short(t.posted).toLowerCase().replace(' ', '_'), p, p.slice(5).replace('-', '/'), `${+p.slice(5, 7)}/${+p.slice(8)}`].includes(w);
-    return (displayName(t.head || t.description).name + ' ' + t.description).toLowerCase().includes(w);
-  };
+  const ko = keyOf(lib), words = searchWords(q);
+  // A word with "_" or "/" that names no date is still tried as text: "24/7 fitness", "ach_debit".
+  const hit = (t, w) => amountHit(t, w) || dateHit(t, w) || (displayName(t.head || t.description).name + ' ' + t.description).toLowerCase().includes(w.replace(/^([a-z]{3})_(\d)/, '$1 $2'));
   return allTxns(lib).filter(t => (from == null || t.posted >= from) && (to == null || t.posted <= to)
     && (!account || ko[t.statementId] === account) && words.every(w => hit(t, w)));
 }
 const COUNTED = { income: 'Money in', bills: 'Bills', everyday: 'Everyday purchases', cash: 'Cash withdrawals', fees: 'Bank fees', debt: 'Debt payments',
   moved: 'Moved between my accounts', sentOut: 'Sent to other people', maybeBill: 'Needs an answer', unsorted: 'Needs an answer',
   unknownOut: 'Destination unknown', unknownIn: 'Source unknown', cardBuy: 'Card purchases', cardCredit: 'Card credits', cardPay: 'Payments to this card' };
-/** Where each row counts in its month's report, read from monthOverview so the list and the report never disagree. */
+/** Where each row counts in its month's report. */
+const countedCache = new WeakMap();
 function countedAs(lib, rows) {
-  const out = {}, card = cardIds(lib), toCard = new Set(transferPairs(lib).confirmed.filter(p => card.has(p.in.statementId)).map(p => p.out.id));
+  // shortcut: the whole library as text is the cache key, so any change (an answer, an import) starts over. Fast enough for years of rows.
+  const stamp = JSON.stringify(lib); let c = countedCache.get(lib);
+  if (!c || c.stamp !== stamp) countedCache.set(lib, c = { stamp, months: new Map() });
+  const out = {};
   for (const m of [...new Set(rows.map(t => D.monthStart(t.posted)))]) {
-    const g = monthOverview(lib, m).groups;
-    for (const k of Object.keys(COUNTED)) for (const t of g[k].rows) out[t.id] = { k, label: k === 'moved' && toCard.has(t.id) ? 'Paid to my card' : COUNTED[k] };
+    if (!c.months.has(m)) c.months.set(m, countedMonth(lib, m));
+    const g = c.months.get(m); for (const t of rows) if (g[t.id] && D.monthStart(t.posted) === m) out[t.id] = g[t.id];
   }
+  return out;
+}
+/** Where each row of one month counts, read from monthOverview so the list and the report never disagree. */
+function countedMonth(lib, month) {
+  const out = {}, card = cardIds(lib), toCard = new Set(transferPairs(lib).confirmed.filter(p => card.has(p.in.statementId)).map(p => p.out.id));
+  const g = monthOverview(lib, month).groups;
+  for (const k of Object.keys(COUNTED)) for (const t of g[k].rows) out[t.id] = { k, label: k === 'moved' && toCard.has(t.id) ? 'Paid to my card' : COUNTED[k] };
   return out;
 }
 /** What may be missing between `from` and `to`: statements that do not add up to their printed balance, and days an account has no statement. */
@@ -1432,6 +1453,10 @@ const RENEW_WORDS = /(?<![\w'])(SUBSCRIPTION|MEMBERSHIP|QUARTERLY|MONTHLY|ANNUAL
 /** Money that left for something: the same lines the report counts as spending. Moves, deposits and waiting rows are never recurring. */
 const RECUR_GROUPS = new Set(['bills', 'everyday', 'maybeBill', 'debt', 'cardBuy']);
 const fits = (g, f, k = 1) => g >= f[1] * k && g <= f[2] * k;
+/** Bill words count only where the bank puts what the payment is for: after " - ", or as the last word. "WATER STREET CAFE" is a cafe. */
+const renews = key => key.includes(' - ') ? RENEW_WORDS.test(key.split(' - ').pop()) : /\bBILL PAY$/.test(key) || RENEW_WORDS.test(key.split(' ').pop());
+/** Same amount every time, or within 15% of the middle one: a gym fee or a power bill, not a shop visit. */
+const steadyAmounts = (rows, pct) => { const a = rows.map(t => -t.amount).sort((x, y) => x - y), mid = a[a.length >> 1]; return a.every(v => Math.abs(v - mid) <= mid * pct); };
 /**
  * Every merchant that repeats, from posted rows only. Charges on the same day count as one date.
  * seen: 3 or more dates at a steady gap. likely: 2 dates at a steady gap, or a steady gap with one period skipped; counted, and I ask.
@@ -1452,9 +1477,11 @@ function recurringItems(lib, account = null) {
     const days = [...new Set(rows.map(t => t.posted))], gaps = days.slice(1).map((d, i) => d - days[i]);
     const steady = gaps.length ? FREQS.find(f => gaps.every(g => fits(g, f))) : null;
     const loose = !steady && days.length >= 3 ? FREQS.find(f => gaps.filter(g => fits(g, f)).length * 2 >= gaps.length && gaps.every(g => fits(g, f) || fits(g, f, 2))) : null;
-    const words = RENEW_WORDS.test(key), said = answers[key];
-    let status = steady ? (days.length >= 3 ? 'seen' : 'likely') : loose ? 'likely' : days.length === 1 ? (words ? 'single' : null) : words ? 'varies' : null;
-    let freq = (steady || loose)?.[0] || null;
+    const words = renews(key), said = answers[key], perDay = days.map(d => ({ amount: rows.filter(t => t.posted === d).reduce((n, t) => n + t.amount, 0) }));
+    // A steady gap alone is not enough: two shop visits a week apart are shopping. It also needs the same amount, bill words, or 3+ dates of a monthly-or-longer cadence with steady amounts.
+    const evidence = f => words || steadyAmounts(perDay, 0) || (days.length >= 3 && FREQ_DAYS[f[0]] >= 26 && steadyAmounts(perDay, 0.15));
+    let status = steady && evidence(steady) ? (days.length >= 3 ? 'seen' : 'likely') : loose && evidence(loose) ? 'likely' : days.length === 1 ? (words ? 'single' : null) : words ? 'varies' : null;
+    let freq = status === 'likely' || status === 'seen' ? (steady || loose)[0] : null;
     if (said === 'once') continue;
     if (said && said !== 'skip') { status = 'confirmed'; freq = said === 'varies' ? null : said; }
     if (!status) continue;
@@ -1479,9 +1506,10 @@ function recurringMonth(lib, month, account = null) {
   const inMonth = (i, a, b) => i.rows.filter(t => t.posted >= a && t.posted <= b);
   const counted = items.filter(paidRecurring);
   const paid = counted.map(i => ({ i, rows: inMonth(i, m0, m1) })).filter(x => x.rows.length).map(x => ({ ...x, cents: x.rows.reduce((n, t) => n - t.amount, 0) }));
-  const covEnd = Math.max(...lib.statements.map(s => s.periodEnd));
-  const expected = counted.filter(i => i.expected != null && i.expected > Math.max(m1, i.last.posted) && i.last.posted <= m1 && i.expected - m1 <= FREQ_DAYS[i.freq] + 5)
-    .map(i => ({ i, on: i.expected, after: i.expected > covEnd })).sort((a, b) => a.on - b.on);
+  // Expected only after the dates the account's statements cover: a date inside them that has no charge is not "expected", it did not post.
+  const covEndOf = k => Math.max(...lib.statements.filter(s => s.accountKey === k).map(s => s.periodEnd));
+  const expected = counted.filter(i => i.expected != null && i.expected > Math.max(m1, i.last.posted, covEndOf(i.acct)) && i.last.posted <= m1 && i.expected - m1 <= FREQ_DAYS[i.freq] + 5)
+    .map(i => ({ i, on: i.expected })).sort((a, b) => a.on - b.on);
   // What changed: the month before, merchant by merchant, only where that merchant's account has statements for both whole months.
   // A statement that is not here is named, never read as "it did not post".
   const p0 = D.monthStart(m0 - 1), p1 = m0 - 1, cur = new Map(paid.map(x => [x.i.key, x])), reasons = [], missing = new Set();
@@ -1506,7 +1534,9 @@ function recurringMonth(lib, month, account = null) {
   const total = paid.reduce((n, x) => n + x.cents, 0);
   const ask = items.filter(i => i.unsure && !i.skipped), unsure = items.filter(i => i.unsure);
   const anyCover = lib.statements.some(s => (!account || s.accountKey === account) && s.periodStart <= m1 && s.periodEnd >= m0);
-  return { month: m0, items, paid, total, prevTotal, expected, changed, ask, unsure, uncovered: !anyCover, answered: answeredRecurring(lib) };
+  // Accounts that hold recurring charges but have no statement for all of this month: "no payment posted" would be a guess there.
+  const partial = [...new Set(counted.map(i => i.acct))].filter(k => !covers(lib, k, m0, m1)).map(k => accountLabel(lib.statements.find(s => s.accountKey === k)));
+  return { month: m0, items, paid, total, prevTotal, expected, changed, ask, unsure, uncovered: !anyCover, partial, answered: answeredRecurring(lib) };
 }
 /** Every answer you gave, so any of them can be asked again. */
 function answeredRecurring(lib) {
@@ -1526,6 +1556,6 @@ const MC = { D, M, FLAG_WORDS, LAYOUT, LAYOUTS, ReadError, linesFromItems, readP
   computedClosing, difference, addStatement, mergeRanges, gaps, coverage, KINDS, KIND_TITLE, merchant, classifier, kind, category,
   suspectedBills, payrollCandidates, buildCycles, containing, dayNumber, totals, categories, rowsInCycle, rowsInMonth, compare,
   monthReport, repeatAcross, transferPairs, moveStatus, rememberedOwn, isOwnRef, payeeWords, payee, titled, displayName, likelyBills, group, isChecked, openQuestions, ACCOUNT_TYPES, accountList, accountName, linkQuestions, linkGroups, linkRows, connections, GROUPS, GROUP_TITLE, monthCoverage, accountStatus, importSummary, monthsCovered, latestMonth,
-  monthOverview, findTxns, countedAs, findGaps, COUNTED, recurringItems, recurringMonth, paidInYear, answerRecurring, answeredRecurring, FREQ_WORD, monthObservation, monthPaychecks, standing, balanceAt, compareSpending, investKey, answerOwn, reopenOwn, numberOf, saidNotOwn, answeredNumbers, forgetNumber, numberFits, splitNumber, EXPORT_FORMAT, EXPORT_VERSION, fileName, exportFile, validateExport };
+  monthOverview, findTxns, searchWords, amountHit, dateHit, countedAs, findGaps, COUNTED, recurringItems, recurringMonth, paidInYear, answerRecurring, answeredRecurring, FREQ_WORD, monthObservation, monthPaychecks, standing, balanceAt, compareSpending, investKey, answerOwn, reopenOwn, numberOf, saidNotOwn, answeredNumbers, forgetNumber, numberFits, splitNumber, EXPORT_FORMAT, EXPORT_VERSION, fileName, exportFile, validateExport };
 if (typeof module !== 'undefined' && module.exports) module.exports = MC; else root.MC = MC;
 })(this);

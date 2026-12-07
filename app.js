@@ -43,8 +43,20 @@ resetUI();
 let waitChecked = false; // waiting files are tried again once per page load
 function loadProfile(id) {
   waitChecked = false; profiles.current = id; LS.set('mc.profiles', profiles);
-  lib = id ? Object.assign(MC.newLibrary(), LS.get('mc.lib.' + id) || {}) : null;
-  resetUI(); U.notice = null; U.error = null;
+  lib = id ? readLib(id) : null;
+  resetUI(); U.notice = null; U.error = damaged;
+}
+let damaged = null;
+/** The saved library, checked. Damaged text is kept under another key and named, never silently replaced. */
+function readLib(id) {
+  damaged = null; let raw = null;
+  try { raw = localStorage.getItem('mc.lib.' + id); } catch { /* storage blocked */ }
+  if (raw == null) return MC.newLibrary();
+  let v = null; try { v = JSON.parse(raw); } catch { /* damaged */ }
+  if (v && typeof v === 'object' && Array.isArray(v.statements ?? []) && v.statements !== null) return Object.assign(MC.newLibrary(), v);
+  try { localStorage.setItem('mc.lib.' + id + '.damaged', raw); } catch { /* full */ }
+  damaged = 'The saved data in this browser was damaged, so I started this profile empty. The damaged copy is kept. Add your PDFs again to rebuild it.';
+  return MC.newLibrary();
 }
 const saveLib = () => LS.set('mc.lib.' + profiles.current, lib);
 const me = () => profiles.list.find(p => p.id === profiles.current);
@@ -393,7 +405,7 @@ views.year = () => {
 function yearSummary(ms) {
   const ovs = ms.map(m => MC.monthOverview(lib, m)), add = f => ovs.reduce((n, o) => n + f(o), 0);
   const ranges = MC.mergeRanges(ovs.map(o => o.coverage).filter(c => c.from != null).map(c => [c.from, c.to]));
-  return `<section class="block"><h2 class="serif">${U.year} so far</h2>
+  return `<section class="block"><h2 class="serif">${U.year} so far</h2>${gapNote(D.day(U.year, 1, 1), D.day(U.year, 12, 31))}
     <p class="muted small">Includes ${ranges.map(r => span(r[0], r[1])).join(' and ')} only: the days your statements cover.</p>
     <ul class="lines">${[['Money in', add(o => o.received)], ['Withdrawn from bank accounts', add(o => o.withdrawn)], ['Card purchases', add(o => o.groups.cardBuy.cents)], ['Paid outside my accounts', add(o => o.paidOut)], ['Bank fees', add(o => o.groups.fees.cents)], ['Moved between my accounts', add(o => o.movedOut)]]
       .map(([l, c]) => `<li><div class="line"><span class="ll">${l}</span><span class="la">${M.dollars(c)}</span></div></li>`).join('')}</ul></section>`;
@@ -558,7 +570,16 @@ function reportOverview(ov, qs, sp) {
   const cov = ov.coverage, when = cov.from == null ? '' : cov.full ? ` in ${monthWord(ov.month)}` : ` from ${D.short(cov.from)} to ${D.short(cov.to)}`;
   const spentRows = sp.list.flatMap(p => p.rows).filter(t => t.amount < 0), big = spentRows.slice().sort((a, b) => a.amount - b.amount)[0];
   return `<section class="overview-box"><p class="serif">You received ${M.dollars(ov.received)} and spent ${M.dollars(sp.total)}${when}.${big ? ` Your largest payment was ${M.dollars(-big.amount)} to ${esc(nameOf(big))}.` : ''}</p>
-    ${sp.needs ? `<p class="small">${M.dollars(sp.needs.cents)} of that still needs a category. It is the red slice below.</p>` : ''}</section>`;
+    ${sp.needs ? `<p class="small">${M.dollars(sp.needs.cents)} of that still needs a category. It is the red slice below.</p>` : ''}
+    ${gapNote(ov.month, D.monthEnd(ov.month))}</section>`;
+}
+/** One line you can see without opening anything: a statement that does not add up, or a file that did not import. */
+function gapNote(from, to) {
+  const short = MC.findGaps(lib, from, to, U.acct || null).filter(g => g.kind === 'short'), wait = waiting();
+  if (!short.length && !wait.length) return '';
+  const parts = [...short.map(g => `${esc(g.label)} does not add up to its PDF (off by ${M.dollars(Math.abs(g.cents))}), so a line may be missing`),
+    ...wait.map(w => `“${esc(w.name)}” did not import`)];
+  return `<p class="pending small" role="status">These figures may be short: ${parts.join('; ')}. ${short.length ? `<button class="link" data-act="rows" data-id="${esc(short[0].statementId)}">See why</button>` : '<button class="link" data-act="view" data-v="files">See the file</button>'}</p>`;
 }
 function spendCircle(ov, sp) {
   if (!sp.total) return `<p class="muted">No spending in these days.</p>`;
@@ -656,13 +677,12 @@ function findRange(f) {
   return [Math.max(a, lo), Math.min(b, hi)];
 }
 /** The words you typed, highlighted where they matched. Amounts light up when the amount matched. */
-const qWords = q => String(q || '').toLowerCase().replace(/\$/g, ' ').replace(/(\d),(\d)/g, '$1$2').split(/\s+/).filter(Boolean);
 function marked(text, q) {
-  const words = qWords(q).filter(w => w.length > 1 && !w.includes('_')).map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  const words = MC.searchWords(q).filter(w => w.length > 1 && !/[_/]/.test(w)).map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
   if (!words.length) return esc(text);
   return String(text).split(new RegExp(`(${words.join('|')})`, 'gi')).map((p, n) => n % 2 ? `<mark>${esc(p)}</mark>` : esc(p)).join(''); // split the raw text, then escape each piece
 }
-function amountHit(t, q) { const a = (Math.abs(t.amount) / 100).toFixed(2); return qWords(q).some(w => /^\d+\.\d{0,2}$/.test(w) ? a.startsWith(w) : /^\d+$/.test(w) && a.split('.')[0] === w); }
+const amountHit = (t, q) => MC.searchWords(q).some(w => MC.amountHit(t, w)); // the engine's own words, so the highlight matches the search
 function findRow(t, where, years, q = '') {
   const n = MC.displayName(t.head || t.description), s = stmtOf(t), w = where[t.id];
   return `<li><button class="tx fx ${t.id === U.tx ? 'on' : ''}" data-act="tx" data-id="${esc(t.id)}">
@@ -717,7 +737,7 @@ function recLine(ov) {
   const r = MC.recurringMonth(lib, U.month, U.acct || null), mon = monthWord(U.month);
   if (!r.items.length) return '';
   const d = r.changed?.diff || 0;
-  const lead = r.uncovered ? `No statement covers ${mon} yet.` : r.paid.length ? `${plural(r.paid.length, 'payment')} posted in ${mon}: ${M.dollars(r.total)}${d ? `, ${M.dollars(Math.abs(d))} ${d > 0 ? 'more' : 'less'} than in ${monthWord(U.month - 1)}` : ''}.` : `No recurring payment posted in ${mon}.`;
+  const lead = r.uncovered ? `No statement covers ${mon} yet.` : !r.paid.length && r.partial.length ? `${r.partial.join(' and ')} ${r.partial.length === 1 ? 'has' : 'have'} no statement for all of ${mon}.` : r.paid.length ? `${plural(r.paid.length, 'payment')} posted in ${mon}: ${M.dollars(r.total)}${d ? `, ${M.dollars(Math.abs(d))} ${d > 0 ? 'more' : 'less'} than in ${monthWord(U.month - 1)}` : ''}.` : `No recurring payment posted in ${mon}.`;
   return `<div class="recline"><p><b>Recurring bills and subscriptions.</b> ${esc(lead)}</p>
     <div class="row"><button data-act="view" data-v="recurring">See recurring payments</button>${r.ask.length ? `<button data-act="recAsk">Check ${plural(r.ask.length, 'charge')}</button>` : ''}</div></div>`;
 }
@@ -731,7 +751,8 @@ function recDetail(i) {
     ${i.expected && i.status !== 'likely' ? `<p class="small">Expected around ${D.short(i.expected)}${D.year(i.expected) !== yr ? `, ${D.year(i.expected)}` : ''}. <span class="muted">From past charges, not a due date.</span></p>` : ''}
     ${i.perYear && i.status !== 'likely' ? `<p class="small muted">Estimated yearly cost: ${M.dollars(i.perYear)}. An estimate, not a charge.</p>` : ''}
     ${recRows(i.rows)}
-    <p><button class="link small" data-act="findMerchant" data-q="${esc(i.name.toLowerCase())}">Find these in All transactions</button></p></div>`;
+    <div class="row"><button class="link small" data-act="findMerchant" data-q="${esc(i.name.toLowerCase())}">Find these in All transactions</button>
+      <button class="link small" data-act="recAnswer" data-k="${esc(i.key)}" data-v="once">Not a recurring payment</button></div></div>`;
 }
 function recItem(i, cents, when, list = '') {
   const id = list + i.key, open = U.recOpen === id; // the same merchant can sit in two lists; each opens on its own
@@ -758,7 +779,8 @@ views.recurring = () => {
   <p class="muted small">Bills and subscriptions that repeat on your statements${U.acct ? `, ${esc(MC.accountLabel(lib.statements.find(s => s.accountKey === U.acct)))} only` : ''}. Each one stays in its own spending line, so nothing counts twice.</p>
   ${done}
   <section class="rsec"><div class="spread"><h2 class="serif">Paid in ${mon}</h2><b class="rbig">${M.dollars(r.total)}</b></div>
-    ${r.paid.length ? `<ul class="reclist">${r.paid.map(x => recItem(x.i, x.cents, D.short(x.rows[x.rows.length - 1].posted))).join('')}</ul>` : `<p class="muted small">${r.uncovered ? `No statement covers ${mon} yet.` : `No recurring payment posted in ${mon}.`}</p>`}
+    ${r.paid.length ? `<ul class="reclist">${r.paid.map(x => recItem(x.i, x.cents, D.short(x.rows[x.rows.length - 1].posted))).join('')}</ul>` : `<p class="muted small">${r.uncovered ? `No statement covers ${mon} yet.` : r.partial.length ? '' : `No recurring payment posted in ${mon}.`}</p>`}
+    ${r.partial.length ? `<p class="pending small">${esc(r.partial.join(' and '))} ${r.partial.length === 1 ? 'has' : 'have'} no statement for all of ${mon}, so some charges may not show here yet.</p>` : ''}
     ${r.paid.some(x => x.i.status === 'likely') ? '<p class="muted small">“Not confirmed” means I saw a steady gap only twice. It counts here; confirm it below.</p>' : ''}</section>
   ${r.expected.length ? `<section class="rsec"><h2 class="serif">Expected next</h2><p class="muted small">From past charges. A statement shows no due dates, so these are estimates.</p>
     <ul class="reclist">${r.expected.map(x => recItem(x.i, x.i.cents, `around ${D.short(x.on)}`, 'next:')).join('')}</ul></section>` : ''}
@@ -1283,14 +1305,14 @@ views.profile = () => {
   const off = lib.statements.filter(s => MC.difference(lib, s) !== 0 || MC.txns(lib, s).some(t => t.needsReview));
   const files = new Set(lib.statements.map(s => s.pdfKey || s.id)).size;
   const fixes = Object.keys(lib.edits).length;
-  const answers = lib.billMerchants.length + lib.notBills.length + lib.pairs.length + lib.notPairs.length + Object.keys(lib.links).length
+  const answers = Object.keys(lib.recurring || {}).length + lib.billMerchants.length + lib.notBills.length + lib.pairs.length + lib.notPairs.length + Object.keys(lib.links).length
     + Object.values(lib.linkSkip).filter(v => v === 'no').length + (lib.payrollSource ? 1 : 0) + (lib.notPayroll || []).length;
   return `<h1 class="serif">${esc(p.name)} <span class="muted">· profile and backup</span></h1>
     <section class="block" id="exportBox"><h2 class="serif">Save a copy</h2>
       ${!lib.statements.length ? '<p class="muted">Add a statement first.</p>'
         : `<p>${off.length ? `${off.map(s => esc(MC.accountLabel(s))).join(', ')} ${off.length === 1 ? 'does' : 'do'} not add up yet, so ${off.length === 1 ? 'it stays' : 'they stay'} out. <button class="link" data-act="rows" data-id="${esc(off[0].id)}">Show me</button>` : ''}</p>
         <div class="row"><button class="pri" data-act="export" ${ex.statements.length ? '' : 'disabled'}>Save ${esc(p.name)}'s file</button><span class="muted small">${esc(MC.fileName(p.name))} · ${plural(ex.transactions.length, 'transaction')} · goes to your Downloads folder</span></div>
-        <p>This file holds everything in ${esc(p.name)}'s profile. Keep it safe.</p>
+        <p>This file holds ${esc(p.name)}'s checked bank statements, their transactions, paydays and bills. Card statements and recurring answers stay only in this browser. Keep it safe.</p>
         ${ex.statements.length ? `<div><button class="link small" data-act="showFile">${U.showFile ? 'Hide what is in the file' : 'See what is in the file'}</button></div>${U.showFile ? `<pre class="file">${esc(JSON.stringify(ex, null, 2))}</pre>` : ''}` : ''}`}
     </section>
     <section class="block"><h2 class="serif">What ${esc(p.name)}'s profile holds</h2>
@@ -1329,14 +1351,22 @@ function render() {
   if (p && U.tx) { const t = txById(U.tx); if (t) drawPdf(stmtOf(t), t, 'sheetPdf'); }
   if (p) checkWaiting();
 }
+// Another tab saved this profile: load its copy, so this tab never writes an older library over it.
+window.addEventListener('storage', e => {
+  if (!profiles.current || e.key !== 'mc.lib.' + profiles.current) return;
+  const keep = { view: U.view, month: U.month, acct: U.acct, find: U.find };
+  lib = readLib(profiles.current); if (damaged) U.error = damaged;
+  Object.assign(U, keep, { tx: null, answered: null, undo: null, recUndo: null }); U.notice = 'Updated with changes from another tab.'; render();
+});
 // Browser Back goes to the screen before, not out of the app.
 function saveState() { try { history.replaceState({ view: U.view, month: U.month, acct: U.acct, find: U.find || null, tx: !!(U.tx && history.state?.tx) }, ''); } catch { /* file: pages may refuse */ } }
 let restoring = false;
 window.addEventListener('popstate', e => { const st = e.state; if (!st || !me()) return;
   if (U.tx && !st.tx && st.view === U.view) { U.tx = null; render(); return; } // Back from the PDF sheet: close it, stay on the list
+  if (st.tx && !U.tx) { history.back(); return; } // a sheet that is no longer open: step past it
   restoring = true; Object.assign(U, { month: st.month, acct: st.acct || '', find: st.find ? { ...st.find } : U.find, review: false, reviewFrom: null, tx: null }); go(st.view); restoring = false; });
 function go(view) { if (!restoring && me()) try { history.pushState({ view, month: U.month, acct: U.acct, find: U.find || null }, ''); } catch { /* file: pages may refuse; Back then leaves */ }
-  U.view = view; if (view !== 'home' && view !== 'years') U.notice = null; U.error = null; U.detail = null; U.answered = null; U.qDone = 0; U.qFocus = null; U.recUndo = null; U.recWhy = null; render(); window.scrollTo(0, 0); }
+  U.view = view; U.tx = null; if (view !== 'home' && view !== 'years') U.notice = null; U.error = null; U.detail = null; U.answered = null; U.qDone = 0; U.qFocus = null; U.recUndo = null; U.recWhy = null; render(); window.scrollTo(0, 0); }
 function flash(sel) { const el = $(sel); if (!el) return; el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); }
 function setBills(list) { lib.billMerchants = [...new Set(list)].sort(); saveLib(); }
 function confirmPayroll() { const { c, all } = derive(); lib.paydays = [...new Set([...lib.paydays, ...all.filter(t => MC.kind(c, t) === 'paycheck').map(t => t.posted)])].sort((a, b) => a - b); U.cyc = null; saveLib(); }

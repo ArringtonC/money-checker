@@ -244,3 +244,29 @@ test('every answer can be asked again', async () => {
   MC.answerRecurring(lib, key, null);
   assert.equal(MC.recurringItems(lib).find(i => i.key === key).status, 'likely');
 });
+
+test('round 2 review: shop visits are not bills, bill words only where the bank puts them, month words only as dates, expected dates only past coverage', async () => {
+  const lib = synth([['1111', 'bank', [['2026-11-03', 'QUICKFUEL #88', -4810], ['2026-11-10', 'QUICKFUEL #88', -5220], ['2026-10-02', 'NOODLE HOUSE', -1990], ['2026-11-01', 'NOODLE HOUSE', -2210],
+    ['2026-11-02', 'GREEN LEAF GROCERY', -7000], ['2026-11-09', 'GREEN LEAF GROCERY', -9100], ['2026-11-16', 'GREEN LEAF GROCERY', -6400], ['2026-11-23', 'GREEN LEAF GROCERY', -8500],
+    ['2026-11-05', 'WATER STREET CAFE', -900], ['2026-11-06', 'PHONE REPAIR SHOP', -4000], ['2026-11-07', 'BILL MILLER BBQ', -1500],
+    ['2026-06-12', 'STREAMBOX - SUBSCRIPTION', -1599], ['2026-07-12', 'STREAMBOX - SUBSCRIPTION', -1599], ['2026-08-12', 'STREAMBOX - SUBSCRIPTION', -1599], ['2026-09-12', 'STREAMBOX - SUBSCRIPTION', -1599],
+    ['2026-09-30', 'SEPHORA', -3000], ['2026-09-30', 'BAKERY', -3000], ['2026-11-04', 'MARATHON SPORTS', -4000], ['2026-11-08', '24/7 FITNESS', -2500], ['2026-11-30', 'ACH_DEBIT COMCAST', -8000]]]]);
+  const items = MC.recurringItems(lib).map(i => i.name.toUpperCase());
+  for (const shop of ['QUICKFUEL', 'NOODLE', 'GREEN LEAF', 'WATER STREET', 'PHONE REPAIR', 'BILL MILLER']) assert.ok(!items.some(n => n.startsWith(shop)), shop + ' is not recurring: ' + items);
+  const sep = MC.recurringMonth(lib, D.day(2026, 9, 1));
+  assert.deepEqual(sep.expected, [], 'Oct 12 is inside the statements and nothing posted, so it is not "expected"');
+  const n = q => MC.findTxns(lib, { q }).map(t => t.description);
+  assert.deepEqual(n('marathon 40'), ['MARATHON SPORTS']);
+  assert.deepEqual(n('sephora 30'), ['SEPHORA']);
+  assert.deepEqual(n('24/7 fitness'), ['24/7 FITNESS']);
+  assert.deepEqual(n('ach_debit'), ['ACH_DEBIT COMCAST']);
+  assert.deepEqual(n('sep 30').sort(), ['BAKERY', 'SEPHORA']);
+  for (const q of ['11/30/2026', '11/30/26', 'november 30']) assert.deepEqual(n(q), ['ACH_DEBIT COMCAST'], q);
+  assert.deepEqual(MC.searchWords('−30.58 Nov 20'), ['30.58', 'nov_20'], 'the screen highlights the same words the engine searched');
+});
+test('the place a row counts is cached until the library changes', async () => {
+  const lib = await load(FILES), t = MC.findTxns(lib, { q: 'city power', from: D.day(2026, 11, 1) })[0];
+  assert.equal(MC.countedAs(lib, [t])[t.id].label, 'Needs an answer');
+  lib.billMerchants = [MC.merchant(t.head)];
+  assert.equal(MC.countedAs(lib, [t])[t.id].label, 'Bills', 'an answer is seen at once');
+});
