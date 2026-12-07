@@ -103,3 +103,5 @@ ts	id	event	commit	hash	note	result
 2026-12-07T15:22:31Z	card-payment-compare	run	19dd681	fb95eb3f7240a0ea	exit 0, 0.2 s	holds
 2026-12-07T15:22:31Z	card-payment-compare	sync	19dd681	fb95eb3f7240a0ea	round 5: recurring key and ask rules, search date forms; check reran green	holds
 2026-12-07T15:22:31Z	card-payment-compare	run	19dd681	fb95eb3f7240a0ea	exit 0, 0.2 s	holds
+2026-12-07T15:27:47Z	waived-app-js	waive	573f087		screen code: what it shows is checked by the tapped browser checks (find 16, recurring 9, r2 6, r5 5 steps at 4 sizes); its money logic lives in engine.js under the ledger rules	waived
+2026-12-07T15:27:47Z	waived-tools-make-sample-history-js	waive	573f087		made-up fixture writer: its drawn lines are the truth find-every-line compares against, so it is checked by that rule's line-by-line test	waived
