@@ -63,8 +63,8 @@ const nameOf = t => MC.displayName(t.head || t.description).name;
 
 // ---------- importing ----------
 const APP_VERSION = '2026-12-06';
-// Who gets "Email issue report". Empty: the draft opens with no address, and the person types it.
-const REPORT_TO = '';
+// "Report this file" opens a new public issue on the project page, filled in. The person reads it before sending.
+const REPORT_URL = 'https://github.com/ArringtonC/money-checker/issues/new';
 /** A file that did not import stays in the Statements folder, with why, so it can be retried without finding it again. */
 const waiting = () => (lib.waiting ||= []);
 async function importBytes(fileName, bytes, password) {
@@ -291,15 +291,15 @@ function waitingList() {
       <span class="row">${x.ready ? `<button class="pri" data-act="retry" data-key="${esc(x.key)}">Import now</button>` : ''}
         ${x.code === 'scanned' || x.code === 'not_pdf' ? fileButton('Choose another PDF', '') : ''}
         ${x.code !== 'not_pdf' ? `<button data-act="viewWaiting" data-key="${esc(x.key)}">Open PDF</button>` : ''}
-        ${x.ready || open ? '' : `<button data-act="report" data-key="${esc(x.key)}" aria-expanded="${open}">Email issue report</button>`}
+        ${x.ready || open ? '' : `<button data-act="report" data-key="${esc(x.key)}" aria-expanded="${open}">Report this file</button>`}
         <button class="link small" data-act="dropWaiting" data-key="${esc(x.key)}">Remove</button></span></li>`; }).join('')}</ul>`;
 }
 /** A private report: the bank's name, the statement type, the step and the error code. Never the PDF, its name, numbers or balances. */
 function reportForm(x) {
   return `<form class="stack report" data-form="report" data-key="${esc(x.key)}">
-    <p class="small">This opens an email draft. You can read it before you send it. It does not include the PDF, the file name, account numbers, balances or transactions.</p>
+    <p class="small">This opens a report on the Money Checker GitHub page, in a new tab. Reports there are public. You can read it and change it before you send it. It does not include the PDF, the file name, account numbers, balances or transactions.</p>
     <label class="stack small">Anything else you noticed? (optional)<textarea name="note" rows="3" maxlength="600"></textarea></label>
-    <div class="row"><button class="pri">Open email draft</button><button type="button" class="link" data-act="report" data-key="${esc(x.key)}">Cancel</button></div></form>`;
+    <div class="row"><button class="pri">Open the report</button><button type="button" class="link" data-act="report" data-key="${esc(x.key)}">Cancel</button></div></form>`;
 }
 function reportMail(x, note) {
   const kind = x.kind || 'statement', bank = x.bank ? `${x.bank} ` : '';
@@ -313,7 +313,7 @@ function reportMail(x, note) {
     `- File affected: ${bank}${kind}`, '- What happened: The import stopped before any of its transactions were added.',
     `- What I see now: ${got.length ? `My monthly totals include only the statements that imported.` : 'No statements are in Money Checker yet.'} The PDF is saved in my Statements folder as "${(WAIT_WORDS[x.code] || WAIT_WORDS.unreadable)[0]}".`,
     `- What I need: ${need}`, ...(note ? ['', 'Anything else I noticed:', note] : []), '', `Technical details: ${APP_VERSION} · ${browser} · ${x.code}`].join('\n');
-  return `mailto:${REPORT_TO}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  return `${REPORT_URL}?title=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 }
 views.files = () => {
   if (!lib.statements.length && !waiting().length) return emptyStart();
@@ -577,7 +577,7 @@ function questionCard(qs, heading) {
     const issuer = q.issuer?.length ? q.issuer.map(MC.titled).join(' ') : q.group;
     buttons = (sug ? b('acct:' + sug.ref, `Yes, ${esc(sug.name)}`, 'pri') : '') + cards.filter(a => a !== sug).map(a => b('acct:' + a.ref, esc(a.name))).join('')
       + `<button class="${sug || cards.length ? '' : 'pri'}" data-act="qnew" aria-expanded="${U.qnew === q.id}">${cards.length ? `A different ${word}` : q.sure ? `My ${esc(issuer)} card` : `Yes, it is my ${word}`}</button>` + (q.sure ? b('othercard', 'Someone else\'s card') : b('notdebt', `No, not a ${word} payment`)) + (cards.length ? '' : `<p class="muted small wide">Next: its name and last 4 digits.</p>`);
-    if (q.type === 'card' && !q.sure && !q.fits && !cards.length) buttons = q.billish
+    if (q.type === 'card' && !q.sure && !q.fits) buttons = q.billish // the title asks what it was, so the buttons answer that, cards on file or not
       ? b('bill', 'Yes, a bill', 'pri') + `<button data-act="qnew" aria-expanded="${U.qnew === q.id}">No, a card payment</button>` + b('notdebt', 'No, everyday spending')
       : b('bill', 'A bill', 'pri') + `<button data-act="qnew" aria-expanded="${U.qnew === q.id}">A card payment</button>` + b('notdebt', 'Everyday purchase');
     // The bank says it is a card payment: first ask if it was your card, then which one (cards on file, or add one).
@@ -1152,7 +1152,7 @@ const forms = {
     answered(snap, `Linked ${ids.length === 1 ? M.dollars(sum) : `${plural(ids.length, 'payment')} (${M.dollars(sum)})`} to your ${q.cardName}.`, { plain: true, ...(rest ? { remember: `${plural(rest, 'payment')} ${rest === 1 ? 'stays' : 'stay'} open. Their destination is still unknown.` } : {}) });
   },
   async unlock(f) { const pw = f.pw.value; f.pw.value = ''; if (pw) await retryWaiting(f.dataset.key, pw); },
-  report(f) { const x = waiting().find(w => w.key === f.dataset.key); if (!x) return; window.location.href = reportMail(x, f.note.value.trim()); U.report = null; render(); },
+  report(f) { const x = waiting().find(w => w.key === f.dataset.key); if (!x) return; window.open(reportMail(x, f.note.value.trim()), '_blank', 'noopener'); U.report = null; render(); },
   linkOne(f) { const ref = f.acct.value; if (!ref) return; MC.linkRows(lib, [f.dataset.id], ref, null); saveLib(); render(); },
   movePayday(f) { const { cycles } = derive(), from = cycles[U.cyc].start, to = D.fromIso(f.to.value); if (to == null) return; lib.paydays = [...new Set(lib.paydays.filter(x => x !== from).concat(to))].sort((a, b) => a - b); U.cyc = null; saveLib(); render(); },
   addPayday(f) { const d = D.fromIso(f.day.value); if (d == null) return; lib.paydays = [...new Set([...lib.paydays, d])].sort((a, b) => a - b); U.cyc = null; saveLib(); render(); },

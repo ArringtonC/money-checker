@@ -23,7 +23,7 @@ Read your bank statement PDFs and see where your money went, month by month.
 - Redstone Federal Credit Union (every account in one PDF)
 - Chase credit cards
 
-Other banks: the PDF waits in the Statements folder as "Waiting for support". Use **Email issue report** to say which bank. The report never includes the PDF, account numbers or balances.
+Other banks: the PDF waits in the Statements folder as "Waiting for support". Use **Report this file** to say which bank. It opens a public report on this page. The report never includes the PDF, account numbers or balances.
 
 Scanned PDFs and pictures of statements can't be read. Download the statement PDF from your bank's website.
 
