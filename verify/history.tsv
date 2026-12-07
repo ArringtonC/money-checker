@@ -59,3 +59,11 @@ ts	id	event	commit	hash	note	result
 2026-12-07T13:52:46Z	recurring-is-a-label	run	48d0ac0	c2f3f70205443828	exit 0, 0.3 s	holds
 2026-12-07T13:52:46Z	own-number-answers	run	48d0ac0	c2f3f70205443828	exit 0, 6 s	holds
 2026-12-07T13:52:52Z	card-payment-compare	run	48d0ac0	c2f3f70205443828	exit 0, 0.2 s	holds
+2026-12-07T13:52:56Z	find-every-line	sync	c28dd0e	c2f3f70205443828	round 2 fixes: search parser, recurring evidence rules, countedAs cache; check reran green	holds
+2026-12-07T13:53:00Z	recurring-is-a-label	sync	c28dd0e	c2f3f70205443828	round 2 fixes: search parser, recurring evidence rules, countedAs cache; check reran green	holds
+2026-12-07T13:53:00Z	own-number-answers	sync	c28dd0e	c2f3f70205443828	round 2 fixes: search parser, recurring evidence rules, countedAs cache; check reran green	holds
+2026-12-07T13:53:00Z	card-payment-compare	sync	c28dd0e	c2f3f70205443828	round 2 fixes: search parser, recurring evidence rules, countedAs cache; check reran green	holds
+2026-12-07T13:53:00Z	find-every-line	run	c28dd0e	c2f3f70205443828	exit 0, 0.4 s	holds
+2026-12-07T13:53:01Z	recurring-is-a-label	run	c28dd0e	c2f3f70205443828	exit 0, 0.3 s	holds
+2026-12-07T13:53:01Z	own-number-answers	run	c28dd0e	c2f3f70205443828	exit 0, 5.8 s	holds
+2026-12-07T13:53:07Z	card-payment-compare	run	c28dd0e	c2f3f70205443828	exit 0, 0.2 s	holds
