@@ -503,13 +503,13 @@ views.spend = () => {
   <p class="cov">${esc(sp(r.curSpan))} vs ${esc(sp(r.prevSpan))}</p>
   <p class="muted small">${esc(r.text)}</p>
   <div class="obs"><div><p class="serif">${esc(r.headline)}</p>${r.wait ? `<p class="small"><b>${esc(r.wait)}</b></p>` : ''}
-    ${r.note ? `<p class="small">${esc(r.note)}</p>` : ''}
     ${r.cause ? `<p>${esc(r.cause)}</p><p>${r.evidence ? `<button class="link" data-act="tx" data-id="${esc(r.evidence.id)}">View statement entry</button> · ` : ''}<button class="link" data-act="detail" data-v="sc:${r.lead.k}">See every ${esc(r.lead.title.toLowerCase())} entry</button></p>` : ''}</div></div>
+  ${r.note ? `<p class="muted small">${esc(r.note)}</p>` : ''}
   ${wait ? `<p><button data-act="startReview" data-month="${r.waitMonth ?? ''}">${r.waitMonth != null ? `Review ${monthWord(r.waitMonth)} payments` : 'Review payments'}</button></p>` : ''}
   <div class="tablewrap"><table class="cmpm spendcmp"><thead><tr><th>Spending</th><th>${esc(sp(r.prevSpan))}</th><th>${esc(sp(r.curSpan))}</th><th>Change</th></tr></thead>
     <tbody>${spend.map(row).join('')}<tr class="total"><td><b>Spent</b></td><td><b>${M.dollars(r.spentA)}</b></td><td><b>${M.dollars(r.spentB)}</b></td><td><b>${signedDollars(r.diff)}</b></td></tr></tbody>
     ${other.length ? `<tbody><tr class="sub"><th colspan="4">Excluded from this comparison</th></tr>${other.map(row).join('')}</tbody>` : ''}</table></div>
-  <p class="muted small">Withdrawn from bank accounts: ${M.dollars(r.withdrawnA)} and ${M.dollars(r.withdrawnB)}. Moves and card repayments are not spending. Amounts waiting for an answer may be.</p>
+  <p class="muted small">Withdrawn from bank accounts: ${M.dollars(r.withdrawnA)} and ${M.dollars(r.withdrawnB)}. Moves between your accounts are not spending. ${r.cardPayCounted ? 'Card payments count as spending here, until the card statement is added.' : 'Payments to your cards are not spending.'} Amounts waiting for an answer may be.</p>
   <div class="row monthfoot"><button data-act="view" data-v="month">Back to ${monthWord(U.month)}</button><button data-act="view" data-v="paycheck">Compare by paycheck</button></div>`;
 };
 /** The merchants behind one line's change, each with its transactions from both periods. */
@@ -640,9 +640,9 @@ function questionCard(qs, heading) {
     const many = q.items.length > 1, off = U.ownOff || new Set();
     const list = many ? `<ul class="picklist wide">${q.items.map(i => `<li><label class="pick"><input type="checkbox" data-chg="ownpick" value="${esc(i.t.id)}" ${off.has(i.t.id) ? '' : 'checked'}>
         <span class="pl"><b>${M.dollars(Math.abs(i.t.amount))}</b> · ${D.short(i.t.posted)} · ${i.dir === 'out' ? 'from' : 'into'} ${esc(i.acct)}</span></label></li>`).join('')}</ul>
-      <p class="muted small wide">Untick any that are not yours. They stay open.</p>` : '';
+      <p class="muted small wide">${q.choices ? 'Untick any that went to a different account. They stay open.' : 'Untick any that are not yours. They stay open.'}</p>` : '';
     buttons = list + (U.qnew === q.id ? newAccountForm(q, `Account ••${q.digits.slice(-4)}`, 'savings', 'Save account')
-      : q.choices ? q.choices.map((ref, i) => b('acct:' + ref, esc(MC.accountName(lib, ref)), i ? '' : 'pri')).join('') + `<button data-act="qnew">Another account of mine</button>` + b('others', "No, someone else's")
+      : q.choices ? q.choices.map(ref => b('acct:' + ref, esc(MC.accountName(lib, ref)))).join('') /* none filled: the app does not lean toward either account */ + `<button data-act="qnew">Another account of mine</button>` + b('others', "No, someone else's")
       : q.match ? b('acct:' + q.match, `Yes, ${esc(MC.accountName(lib, q.match))}`, 'pri') + `<button data-act="qnew">Another account of mine</button>` + b('others', 'No, someone else')
       : b('mine', many ? 'Yes, they are mine' : 'Yes, it is mine', 'pri') + b('others', many ? "No, someone else's" : 'No, someone else or a payment'));
   }
@@ -1061,10 +1061,10 @@ function ownAnswer(q, ref, snap = before(q)) {
   const one = rows.length === 1, verb = rows[0].amount < 0 ? 'went to' : 'came from';
   const text = ref ? (one ? `${sum} ${verb} ${name}.` : `Linked ${rows.length} transfers (${sum}) to ${name}.`) : (one ? `Kept ${sum} as money to or from someone else.` : `Kept ${rows.length} transfers (${sum}) as someone else's.`);
   const ms = MC.moveStatus(lib), unseen = ref && rows.some(t => ms[t.id]?.how !== 'matched');
-  const split = ref && MC.splitNumber(lib, k);
-  const remember = split ? `••${k} went to more than one of your accounts, so I will ask about each new transfer to it.${left ? ` ${plural(left, 'transfer')} you unticked ${left === 1 ? 'stays' : 'stay'} open.` : ''}` : `${ref ? `Remembered for next time: ••${k} is ${name.startsWith('your ') ? 'your account' : `your ${name.replace(/ ••\d+$/, '')}`}.` : `Remembered: ••${k} is someone else's.`}${unseen ? ' Each transfer is still checked on its own: the other side has not appeared yet.' : ''}${left ? ` ${plural(left, 'transfer')} you unticked ${left === 1 ? 'stays' : 'stay'} open.` : ''}`;
+  const split = ref && MC.splitNumber(lib, k), held = ref && !lib.ownRefs?.[k];
+  const remember = held && !split ? `${left ? `${plural(left, 'transfer')} you unticked ${left === 1 ? 'is' : 'are'} next. ` : ''}I will remember ••${k} once every transfer to it is answered.` : split ? `••${k} went to more than one of your accounts, so I will ask about each new transfer to it.${left ? ` ${plural(left, 'transfer')} you unticked ${left === 1 ? 'stays' : 'stay'} open.` : ''}` : `${ref ? `Remembered for next time: ••${k} is ${name.startsWith('your ') ? 'your account' : `your ${name.replace(/ ••\d+$/, '')}`}.` : `Remembered: ••${k} is someone else's.`}${unseen ? ' Each transfer is still checked on its own: the other side has not appeared yet.' : ''}${left ? ` ${plural(left, 'transfer')} you unticked ${left === 1 ? 'stays' : 'stay'} open.` : ''}`;
   const fresh = ref && lib.accounts.find(a => 'id:' + a.id === ref && a.name === 'My account');
-  answered(snap, text, { plain: true, remember, next: left ? 'own|' + k : null, changed: rows.length > 1 ? ticked : null, nameAcct: fresh ? fresh.id : null, ...(ref && !split ? { thisTime: { own: k } } : {}) });
+  answered(snap, text, { plain: true, remember, next: left ? 'own|' + k : null, changed: rows.length > 1 ? ticked : null, nameAcct: fresh ? fresh.id : null, ...(ref && lib.ownRefs?.[k] ? { thisTime: { own: k } } : {}) });
 }
 function linkTo(q, ref, snap = before(q)) {
   if (q.type === 'own') return ownAnswer(q, ref, snap);

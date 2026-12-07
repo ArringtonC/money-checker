@@ -693,7 +693,9 @@ function answerOwn(lib, all, ids, ref) {
     delete lib.ownNot[id];
     if (ref) { lib.links[id] = { account: ref }; delete lib.linkSkip[id]; } else { delete lib.links[id]; lib.linkSkip[id] = 'no'; }
   }
-  if (k) { if (ref) { lib.ownRefs[k] = ref; delete lib.notOwnRefs[k]; } else { lib.notOwnRefs[k] = true; delete lib.ownRefs[k]; } }
+  // Two accounts of yours end in these digits and you left some transfers out: do not remember yet, the rest may go elsewhere.
+  const unsure = ref && all.some(id => !tick.has(id)) && numberFits(lib, rows[0]).length >= 2;
+  if (k) { if (ref) { if (unsure) delete lib.ownRefs[k]; else lib.ownRefs[k] = ref; delete lib.notOwnRefs[k]; } else { lib.notOwnRefs[k] = true; delete lib.ownRefs[k]; } }
   // One number that went to two different accounts of yours: remember nothing, so each new transfer is asked.
   if (k && splitNumber(lib, k)) delete lib.ownRefs[k];
 }
@@ -1203,7 +1205,7 @@ function compareSpending(lib, month, account = null, prevMonth = null) {
     evidence = [...ra, ...rb].sort((x, y) => x.amount - y.amount)[0];
   }
   const notes = [], debtCard = [...A, ...B].filter(t => lineOf(t) === 'debt' && isCardPay(t)), repay = lines.find(l => l.k === 'cardRepay');
-  if (debtCard.length) notes.push(`Card payments count as spending under Debt payments while that card's statement is missing. Add the card's statement and its purchases count instead.`);
+  if (debtCard.length) notes.push(`Card payments count as spending under Debt payments, because the card's statement is not added. With it, the payment is no longer spending, and the card's purchases count only for days its statement covers.`);
   if (repay) {
     const t = [...repay.rowsA, ...repay.rowsB][0], card = ms[t.id]?.other ? lib.statements.find(x => x.id === ms[t.id].other.statementId) : null;
     const label = card ? accountLabel(card) : accountName(lib, ms[t.id]?.to), inside = card && keys.has(card.accountKey);
@@ -1215,7 +1217,7 @@ function compareSpending(lib, month, account = null, prevMonth = null) {
   const waitMonth = !waiting ? null : waitA && waitB ? null : waitA ? p0 : m0;
   lines.sort((x, y) => (y.spend - x.spend) || Math.abs(y.diff) - Math.abs(x.diff));
   return { ok: true, month: m0, prevMonth: p0, curSpan, prevSpan, days: w[1] - w[0] + 1, included: inc.map(a => a.key), excluded: out,
-    text: `Comparing ${who}.${outWords.length ? ' ' + outWords.join(' ') : ''}`, lines, spentA, spentB, diff: d, lead, headline, cause, evidence, wait, waitMonth, note: notes.join(' ') || null,
+    text: `Comparing ${who}.${outWords.length ? ' ' + outWords.join(' ') : ''}`, lines, spentA, spentB, diff: d, lead, headline, cause, evidence, wait, waitMonth, note: notes.join(' ') || null, cardPayCounted: debtCard.length > 0,
     withdrawnA: A.filter(t => t.amount < 0 && !c.card.has(t.statementId)).reduce((n, t) => n - t.amount, 0), withdrawnB: B.filter(t => t.amount < 0 && !c.card.has(t.statementId)).reduce((n, t) => n - t.amount, 0) };
 }
 

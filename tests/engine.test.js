@@ -816,7 +816,7 @@ test('the $452.94 card payment in the December comparison: bank only, then Chase
   assert.equal(a.line.k, 'debt'); assert.equal(a.line.spend, true);
   assert.equal(a.r.spentA, 245805); assert.equal(a.r.headline, 'Spending was $1,063.95 lower in the first 10 days of December.');
   assert.equal(a.r.cause, 'A $452.94 Chase card payment posted on Nov 8. No Chase card payment appears Dec 1 – Dec 10. Everything else in debt payments fell by $310.00.');
-  assert.match(a.r.note, /count as spending under Debt payments while that card's statement is missing/);
+  assert.match(a.r.note, /count as spending under Debt payments, because the card's statement is not added/);
   // Chase added, in either order: the payment is matched to the card, excluded as Paid to my cards, and the screen says so.
   for (const order of [[...B, CHASE], [CHASE, ...B]]) {
     const b = look(await build(order));

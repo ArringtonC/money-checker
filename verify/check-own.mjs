@@ -62,7 +62,8 @@ const model = {
         (b, a, p) => { const q = question(b).rows.map(t => t.id), want = {}; for (const id of Object.keys(b.ownNot || {})) if (b.ownNot[id] && !p.ids.includes(id)) want[id] = true; for (const id of q) if (!p.ids.includes(id)) want[id] = true;
           const got = {}; for (const id of Object.keys(a.ownNot || {})) if (a.ownNot[id]) got[id] = true; return same(Object.keys(got).sort(), Object.keys(want).sort()) || 'the asked-again marks are not exactly the unticked transfers plus the earlier ones'; },
         (b, a) => tids(b).filter(id => !question(b).rows.some(t => t.id === id)).every(id => same(a.links[id], b.links[id]) && same(a.linkSkip[id], b.linkSkip[id])) || 'a transfer not in the question changed',
-        (b, a, p) => (p.ref && usedRefs(a).size === 1 ? a.ownRefs[K] === p.ref : a.ownRefs?.[K] === undefined) || 'the number was remembered when it should not be, or not when it should',
+        (b, a, p) => { const leftOut = question(b).rows.some(t => !p.ids.includes(t.id)); // two accounts fit, so a partial answer is not remembered
+          return (p.ref && usedRefs(a).size === 1 && !leftOut ? a.ownRefs[K] === p.ref : a.ownRefs?.[K] === undefined) || 'the number was remembered when it should not be, or not when it should'; },
         (b, a, p) => (p.ref ? a.notOwnRefs?.[K] === undefined : a.notOwnRefs?.[K] === true) || 'the someone-else answer for the number is wrong',
       ],
     },

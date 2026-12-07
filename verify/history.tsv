@@ -19,3 +19,7 @@ ts	id	event	commit	hash	note	result
 2026-12-07T04:01:53Z	card-payment-compare	sync	fd013e2	708f1e96a11a4055	read the changes: same as above; compareSpending is unchanged since the whole-result checks were added	holds
 2026-12-07T04:04:51Z	own-number-answers	mutate	fd013e2	708f1e96a11a4055	killed 80, survived 40, invalid 0. 120 planted. Report in verify/mutation/own-number-answers.txt	killed 80 of 120
 2026-12-07T04:04:59Z	card-payment-compare	mutate	fd013e2	708f1e96a11a4055	killed 66, survived 54, invalid 0. 120 planted of 336 possible, seed 7. Report in verify/mutation/card-payment-compare.txt	killed 66 of 120
+2026-12-07T04:16:26Z	own-number-answers	run	0d5b736	c7e5144855c6e2d9	exit 0, 6.7 s	holds
+2026-12-07T04:16:32Z	card-payment-compare	run	0d5b736	c7e5144855c6e2d9	exit 0, 0.2 s	holds
+2026-12-07T04:16:33Z	own-number-answers	sync	0d5b736	c7e5144855c6e2d9	read: a partial answer when two accounts fit is no longer remembered (model postcondition updated to match); receipt and button wording only otherwise	holds
+2026-12-07T04:16:33Z	card-payment-compare	sync	0d5b736	c7e5144855c6e2d9	read: note wording and a cardPayCounted flag; the counted amounts are unchanged and the test asserts the new note	holds
