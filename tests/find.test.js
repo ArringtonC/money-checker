@@ -120,9 +120,11 @@ test('the quarterly merchant: two charges at a steady gap, so I ask; search and 
   const lib = await load(FILES);
   const r = MC.recurringMonth(lib, NOV), px = r.items.find(i => i.name === 'Pixelpass Anime');
   assert.equal(px.status, 'likely'); assert.equal(px.word, 'Every 3 months');
-  assert.deepEqual(r.ask.map(i => i.name), ['Pixelpass Anime']);
+  assert.deepEqual(r.ask.map(i => i.name).sort(), ['Oakdale Water', 'Pixelpass Anime']);
   assert.deepEqual(px.rows.map(t => t.id), MC.findTxns(lib, { q: 'pixelpass' }).map(t => t.id));
-  assert.ok(!r.paid.some(x => x.i.key === px.key), 'not counted as recurring until you say so');
+  assert.equal(r.paid.find(x => x.i.key === px.key).cents, 3058, 'counted, and shown as not confirmed');
+  assert.equal(px.unsure, true);
+  assert.equal(MC.paidInYear(px, 2026).cents, 6116);
 });
 
 test('confirmed quarterly: November $30.58 paid, 2026 $61.16 paid, about $10.19 a month, and no report figure moves', async () => {
@@ -148,7 +150,7 @@ test('Skip keeps both charges findable; "only once" drops it from Recurring but 
   const lib = await load(FILES), key = MC.recurringItems(lib).find(i => i.name === 'Pixelpass Anime').key;
   MC.answerRecurring(lib, key, 'skip');
   const r = MC.recurringMonth(lib, NOV);
-  assert.equal(r.ask.length, 0);
+  assert.ok(!r.ask.some(i => i.key === key));
   assert.ok(r.unsure.some(i => i.key === key), 'still shown as not sure');
   assert.equal(MC.findTxns(lib, { q: 'pixelpass' }).length, 2);
   MC.answerRecurring(lib, key, 'once');
@@ -163,9 +165,10 @@ test('steady monthly charges are recognised without a question; uneven bills say
   assert.equal(by('Oakdale Water').expected, null, 'no expected date without a steady gap');
   assert.ok(!by('Green Leaf Grocery') && !by('Corner Cafe'));
   const r = MC.recurringMonth(lib, NOV);
-  assert.equal(r.total, 135000 + 1599 + 11260 + 3499);
+  assert.equal(r.total, 135000 + 1599 + 11260 + 3499 + 3058, 'the quarterly charge counts, not yet confirmed');
+  assert.ok(!r.paid.some(x => x.i.name === 'Oakdale Water'), 'timing varies counts only once you say yes');
+  assert.ok(r.ask.some(i => i.name === 'Oakdale Water'));
   assert.ok(r.changed.reasons.some(x => x.text === 'Ironworks GYM went from $29.99 to $34.99.'));
-  assert.ok(r.changed.reasons.some(x => x.text === 'Oakdale Water ($44.85) posted the month before but not in November. Its timing varies.'), 'a timing-varies bill counts in what changed');
   assert.deepEqual(r.expected.map(x => [x.i.name, D.iso(x.on)]), [['Riverside Apartments', '2026-12-01'], ['Streambox', '2026-12-12'], ['City Power', '2026-12-14'], ['Ironworks GYM', '2026-12-15']]);
 });
 
@@ -211,4 +214,33 @@ test('a confirmed bill says Bills in the list, and a whole-dollar search matches
   assert.equal(MC.countedAs(lib, [t])[t.id].label, 'Bills');
   assert.deepEqual(MC.findTxns(lib, { q: '112' }).map(x => D.iso(x.posted)), ['2026-08-26', '2026-11-14'], '$112.35 and $112.60');
   assert.deepEqual(MC.findTxns(lib, { q: '9' }).map(x => x.amount), [-975, -975, -975], 'dollars 9 means $9.xx, not every 9');
+});
+
+test('round 1 review: look-alike words, a skipped month, two charges on one day, signs and dates in search, and a missing statement', async () => {
+  const lib = synth([['1111', 'bank', [['2026-08-10', 'WATERFRONT GRILL', -4100], ['2026-10-26', 'WATERFRONT GRILL', -4100], ['2026-09-02', 'CAR RENTAL CO', -9000], ['2026-09-03', "BILL'S BURGERS", -1200],
+    ['2026-08-16', 'FAMILY SWIM CLUB', -4000], ['2026-08-16', 'FAMILY SWIM CLUB', -4000], ['2026-09-16', 'FAMILY SWIM CLUB', -4000], ['2026-09-16', 'FAMILY SWIM CLUB', -4000], ['2026-10-16', 'FAMILY SWIM CLUB', -4000], ['2026-10-16', 'FAMILY SWIM CLUB', -4000],
+    ['2026-08-05', 'CLOUDBOX STORAGE', -299], ['2026-09-05', 'CLOUDBOX STORAGE', -299], ['2026-11-05', 'CLOUDBOX STORAGE', -299]]]]);
+  const names = MC.recurringItems(lib).map(i => [i.name.toUpperCase(), i.status]);
+  assert.ok(!names.some(([n]) => /WATERFRONT|RENTAL|BILL'S/.test(n)), 'shops are not bills: ' + JSON.stringify(names));
+  assert.deepEqual(names.find(([n]) => n.startsWith('FAMILY')), ['FAMILY SWIM CLUB', 'seen'], 'two charges on one day are one date');
+  assert.equal(MC.recurringItems(lib).find(i => i.name.toUpperCase().startsWith('FAMILY')).cents, 8000);
+  assert.deepEqual(names.find(([n]) => n.startsWith('CLOUDBOX')), ['CLOUDBOX STORAGE', 'likely'], 'a skipped month is asked, not dropped');
+  const h = await load(FILES), n = q => MC.findTxns(h, { q }).length;
+  for (const q of ['30.58', '$30.58', '-30.58', '−30.58', '-$30.58']) assert.equal(n(q), 2, q);
+  assert.equal(n('+22.80'), 2, 'the purchase and its refund');
+  for (const q of ['nov 20', 'Nov 20', '11/20', '2026-11-20']) assert.equal(n(q), 1, q);
+  assert.equal(n('pixelpass nov 20'), 1);
+  // Without the November bank statement, nothing is said to be missing from November.
+  const part = await load(FILES.filter(f => !/2026-11\.pdf$/.test(f.name)));
+  const r = MC.recurringMonth(part, D.day(2026, 11, 1));
+  assert.ok(!r.changed?.reasons.length, 'no "not in November" claims');
+  assert.ok(r.changed?.missing.some(t => /Everyday Checking ••214 has no statement for all of November/.test(t)), JSON.stringify(r.changed));
+});
+
+test('every answer can be asked again', async () => {
+  const lib = await load(FILES), key = MC.recurringItems(lib).find(i => i.name === 'Pixelpass Anime').key;
+  MC.answerRecurring(lib, key, 'once');
+  assert.deepEqual(MC.answeredRecurring(lib).map(a => [a.name, a.said]), [['Pixelpass Anime', 'once']]);
+  MC.answerRecurring(lib, key, null);
+  assert.equal(MC.recurringItems(lib).find(i => i.key === key).status, 'likely');
 });

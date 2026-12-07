@@ -658,8 +658,9 @@ function findRange(f) {
 /** The words you typed, highlighted where they matched. Amounts light up when the amount matched. */
 const qWords = q => String(q || '').toLowerCase().replace(/\$/g, ' ').replace(/(\d),(\d)/g, '$1$2').split(/\s+/).filter(Boolean);
 function marked(text, q) {
-  const words = qWords(q).filter(w => w.length > 1).map(w => esc(w).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-  return words.length ? esc(text).replace(new RegExp(`(${words.join('|')})`, 'gi'), '<mark>$1</mark>') : esc(text);
+  const words = qWords(q).filter(w => w.length > 1 && !w.includes('_')).map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  if (!words.length) return esc(text);
+  return String(text).split(new RegExp(`(${words.join('|')})`, 'gi')).map((p, n) => n % 2 ? `<mark>${esc(p)}</mark>` : esc(p)).join(''); // split the raw text, then escape each piece
 }
 function amountHit(t, q) { const a = (Math.abs(t.amount) / 100).toFixed(2); return qWords(q).some(w => /^\d+\.\d{0,2}$/.test(w) ? a.startsWith(w) : /^\d+$/.test(w) && a.split('.')[0] === w); }
 function findRow(t, where, years, q = '') {
@@ -685,7 +686,7 @@ function findBody(f) {
   const gapLines = [...gaps.map(g => g.kind === 'short'
       ? `<li>${esc(g.label)}, ${span(g.from, g.to)}: the lines I read differ from the PDF's balance by ${M.dollars(Math.abs(g.cents))}, so a line may be missing. <button class="link" data-act="rows" data-id="${esc(g.statementId)}">Check the statement</button></li>`
       : `<li>${esc(g.label)} has no statement for ${span(g.from, g.to)}.</li>`),
-    ...(wait.length ? [`<li>${plural(wait.length, 'file')} did not import, so ${wait.length === 1 ? 'its' : 'their'} transactions are not here. <button class="link" data-act="view" data-v="files">See ${wait.length === 1 ? 'it' : 'them'}</button></li>`] : [])];
+    ...(wait.length ? [`<li>${wait.map(w => `“${esc(w.name)}”`).join(', ')} did not import, so ${wait.length === 1 ? 'its' : 'their'} transactions are not here. <button class="link" data-act="view" data-v="files">See ${wait.length === 1 ? 'it' : 'them'}</button></li>`] : [])];
   const gapBox = gapLines.length ? `<details class="gaps"><summary>${plural(gapLines.length, 'gap')} in what I could read</summary><ul>${gapLines.join('')}</ul></details>` : '';
   return `<p class="muted small" role="status">${f.q ? `${plural(rows.length, 'match', 'matches')} of ${plural(all, 'transaction')}` : plural(rows.length, 'transaction')} · ${span(from, to)}</p>
     ${rows.length ? findList(rows, where, f.q)
@@ -715,8 +716,8 @@ views.txns = () => {
 function recLine(ov) {
   const r = MC.recurringMonth(lib, U.month, U.acct || null), mon = monthWord(U.month);
   if (!r.items.length) return '';
-  const d = r.changed ? r.total - r.prevTotal : 0;
-  const lead = r.paid.length ? `${plural(r.paid.length, 'payment')} posted in ${mon}: ${M.dollars(r.total)}${d ? `, ${M.dollars(Math.abs(d))} ${d > 0 ? 'more' : 'less'} than the month before` : ''}.` : `No recurring payment posted in ${mon}.`;
+  const d = r.changed?.diff || 0;
+  const lead = r.uncovered ? `No statement covers ${mon} yet.` : r.paid.length ? `${plural(r.paid.length, 'payment')} posted in ${mon}: ${M.dollars(r.total)}${d ? `, ${M.dollars(Math.abs(d))} ${d > 0 ? 'more' : 'less'} than in ${monthWord(U.month - 1)}` : ''}.` : `No recurring payment posted in ${mon}.`;
   return `<div class="recline"><p><b>Recurring bills and subscriptions.</b> ${esc(lead)}</p>
     <div class="row"><button data-act="view" data-v="recurring">See recurring payments</button>${r.ask.length ? `<button data-act="recAsk">Check ${plural(r.ask.length, 'charge')}</button>` : ''}</div></div>`;
 }
@@ -735,15 +736,16 @@ function recDetail(i) {
 function recItem(i, cents, when, list = '') {
   const id = list + i.key, open = U.recOpen === id; // the same merchant can sit in two lists; each opens on its own
   return `<li><button class="recrow ${open ? 'on' : ''}" data-act="recOpen" data-v="${esc(id)}" aria-expanded="${open}">
-    <span class="tn"><b>${esc(i.name)}</b><span class="fmeta">${esc(i.word)} · ${esc(i.account)}${when ? ` · ${when}` : ''}</span></span>
+    <span class="tn"><b>${esc(i.name)}</b><span class="fmeta">${esc(i.word)}${i.status === 'likely' ? ' · <span class="cat need">not confirmed</span>' : ''} · ${esc(i.account)}${when ? ` · ${when}` : ''}</span></span>
     <span class="tm">${M.dollars(cents)}<span class="chev" aria-hidden="true">${open ? '⌄' : '›'}</span></span></button>${open ? recDetail(i) : ''}</li>`;
 }
 function recAsk(i) {
-  const two = i.status === 'likely', mon = i.rows.map(t => D.short(t.posted)).join(' and ');
-  const q = two ? `${esc(i.name)} charged ${M.dollars(i.cents)} on ${mon}. Does it renew ${esc(i.word.toLowerCase())}?` : `Does this ${M.dollars(i.cents)} ${esc(i.name)} charge renew?`;
+  const two = i.status === 'likely', varies = i.status === 'varies', ds = [...new Set(i.rows.map(t => D.short(t.posted)))], mon = ds.length > 2 ? `${ds.slice(0, -1).join(', ')} and ${ds[ds.length - 1]}` : ds.join(' and ');
+  const q = two ? `${esc(i.name)} charged ${M.dollars(i.cents)} on ${mon}. Does it renew ${esc(i.word.toLowerCase())}?`
+    : varies ? `${esc(i.name)} charged on ${mon}, at uneven times. Is it a bill that repeats?` : `Does this ${M.dollars(i.cents)} ${esc(i.name)} charge renew?`;
   const btn = (v, l, pri) => `<button ${pri ? 'class="pri"' : ''} data-act="recAnswer" data-k="${esc(i.key)}" data-v="${v}">${l}</button>`;
   return `<li class="recask"><p>${i.skipped ? '<span class="muted small">You skipped this. </span>' : ''}${q}</p>
-    <div class="row">${two ? btn(i.freq, `Yes, ${esc(i.word.toLowerCase())}`, true) : `${btn('monthly', 'Every month')}${btn('quarterly', 'Every 3 months')}${btn('yearly', 'Every year')}`}${btn('once', 'No, only once')}${i.skipped ? '' : btn('skip', 'Skip')}</div>
+    <div class="row">${two ? btn(i.freq, `Yes, ${esc(i.word.toLowerCase())}`, true) : varies ? btn('varies', 'Yes, timing varies', true) : `${btn('monthly', 'Every month')}${btn('quarterly', 'Every 3 months')}${btn('yearly', 'Every year')}`}${btn('once', varies || two ? 'No, it does not repeat' : 'No, only once')}${i.skipped ? '' : btn('skip', 'Skip')}</div>
     <details class="raw"><summary>See ${i.rows.length === 1 ? 'the charge' : `the ${i.rows.length} charges`}</summary>${recRows(i.rows)}</details></li>`;
 }
 views.recurring = () => {
@@ -756,13 +758,16 @@ views.recurring = () => {
   <p class="muted small">Bills and subscriptions that repeat on your statements${U.acct ? `, ${esc(MC.accountLabel(lib.statements.find(s => s.accountKey === U.acct)))} only` : ''}. Each one stays in its own spending line, so nothing counts twice.</p>
   ${done}
   <section class="rsec"><div class="spread"><h2 class="serif">Paid in ${mon}</h2><b class="rbig">${M.dollars(r.total)}</b></div>
-    ${r.paid.length ? `<ul class="reclist">${r.paid.map(x => recItem(x.i, x.cents, D.short(x.rows[x.rows.length - 1].posted))).join('')}</ul>` : `<p class="muted small">No recurring payment posted in ${mon}.</p>`}</section>
+    ${r.paid.length ? `<ul class="reclist">${r.paid.map(x => recItem(x.i, x.cents, D.short(x.rows[x.rows.length - 1].posted))).join('')}</ul>` : `<p class="muted small">${r.uncovered ? `No statement covers ${mon} yet.` : `No recurring payment posted in ${mon}.`}</p>`}
+    ${r.paid.some(x => x.i.status === 'likely') ? '<p class="muted small">“Not confirmed” means I saw a steady gap only twice. It counts here; confirm it below.</p>' : ''}</section>
   ${r.expected.length ? `<section class="rsec"><h2 class="serif">Expected next</h2><p class="muted small">From past charges. A statement shows no due dates, so these are estimates.</p>
     <ul class="reclist">${r.expected.map(x => recItem(x.i, x.i.cents, `around ${D.short(x.on)}`, 'next:')).join('')}</ul></section>` : ''}
-  ${r.changed ? `<section class="rsec"><h2 class="serif">What changed</h2><p class="serif lead">${esc(r.changed.text)}</p>
+  ${r.changed ? `<section class="rsec"><h2 class="serif">What changed</h2>${r.changed.text ? `<p class="serif lead">${esc(r.changed.text)}</p>` : ''}
+    ${r.changed.missing.map(t => `<p class="pending small">${esc(t)}</p>`).join('')}
     <ul class="whylist">${r.changed.reasons.map((x, n) => `<li><p>${esc(x.text)} <button class="link small" data-act="recWhy" data-v="${n}" aria-expanded="${U.recWhy === n}">${U.recWhy === n ? 'Hide the charges' : 'See the charges'}</button></p>${U.recWhy === n ? recRows(x.rows) : ''}</li>`).join('')}</ul></section>` : ''}
   ${r.unsure.length ? `<section class="rsec" id="recask"><h2 class="serif">Not sure yet</h2><p class="muted small">Optional. Your answer only labels these charges. Every one stays in All transactions either way.</p>
-    <ul class="asklist">${r.unsure.map(recAsk).join('')}</ul></section>` : ''}`;
+    <ul class="asklist">${r.unsure.map(recAsk).join('')}</ul></section>` : ''}
+  ${r.answered.length ? `<details class="rsec more"><summary><h2 class="serif">Your answers</h2></summary><ul class="lines">${r.answered.map(a => `<li class="spread"><span>${esc(a.name)} · ${a.said === 'once' ? 'not recurring' : esc(MC.FREQ_WORD[a.said]?.toLowerCase() || 'timing varies')}</span><button class="link" data-act="recAgain" data-k="${esc(a.key)}">Ask me again</button></li>`).join('')}</ul></details>` : ''}`;
 };
 
 // ---------- Cash minus card debt: the number, the change and the dates first; the balances one tap away ----------
@@ -1325,9 +1330,11 @@ function render() {
   if (p) checkWaiting();
 }
 // Browser Back goes to the screen before, not out of the app.
-function saveState() { try { history.replaceState({ view: U.view, month: U.month, acct: U.acct, find: U.find || null }, ''); } catch { /* file: pages may refuse */ } }
+function saveState() { try { history.replaceState({ view: U.view, month: U.month, acct: U.acct, find: U.find || null, tx: !!(U.tx && history.state?.tx) }, ''); } catch { /* file: pages may refuse */ } }
 let restoring = false;
-window.addEventListener('popstate', e => { const st = e.state; if (!st || !me()) return; restoring = true; Object.assign(U, { month: st.month, acct: st.acct || '', find: st.find ? { ...st.find } : U.find, review: false, reviewFrom: null, tx: null }); go(st.view); restoring = false; });
+window.addEventListener('popstate', e => { const st = e.state; if (!st || !me()) return;
+  if (U.tx && !st.tx && st.view === U.view) { U.tx = null; render(); return; } // Back from the PDF sheet: close it, stay on the list
+  restoring = true; Object.assign(U, { month: st.month, acct: st.acct || '', find: st.find ? { ...st.find } : U.find, review: false, reviewFrom: null, tx: null }); go(st.view); restoring = false; });
 function go(view) { if (!restoring && me()) try { history.pushState({ view, month: U.month, acct: U.acct, find: U.find || null }, ''); } catch { /* file: pages may refuse; Back then leaves */ }
   U.view = view; if (view !== 'home' && view !== 'years') U.notice = null; U.error = null; U.detail = null; U.answered = null; U.qDone = 0; U.qFocus = null; U.recUndo = null; U.recWhy = null; render(); window.scrollTo(0, 0); }
 function flash(sel) { const el = $(sel); if (!el) return; el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); }
@@ -1443,7 +1450,7 @@ const act = {
     window.open(URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' })), '_blank', 'noopener'); },
   closeAnswered: () => { U.answered = null; render(); },
   detail: el => { U.detail = U.detail === el.dataset.v ? null : el.dataset.v; render(); },
-  tx: el => { U.tx = el.dataset.id; render(); },
+  tx: el => { if (!U.tx && !restoring) try { history.pushState({ ...history.state, tx: true }, ''); } catch { /* file: pages may refuse */ } U.tx = el.dataset.id; render(); }, // Back closes the sheet
   toOther: () => $('.othertimes')?.scrollIntoView({ behavior: 'smooth', block: 'center' }),
   findOpen: el => openFind(el.dataset.v || 'month'),
   recAsk: () => { go('recurring'); $('#recask')?.scrollIntoView({ block: 'start' }); },
@@ -1453,13 +1460,15 @@ const act = {
     const prev = lib.recurring?.[k] ?? null; MC.answerRecurring(lib, k, v); saveLib();
     const text = v === 'skip' ? `Skipped ${i.name}. Its charges stay in All transactions.` : v === 'once' ? `${i.name} is not recurring. Its charges stay in All transactions.` : `${i.name} renews ${MC.FREQ_WORD[v].toLowerCase()}.`;
     U.recUndo = { k, prev, text }; U.recOpen = v === 'once' || v === 'skip' ? null : k; render(); $('.answered')?.scrollIntoView({ block: 'center' }); },
+  recAgain: el => { const k = el.dataset.k, prev = lib.recurring?.[k] ?? null, a = MC.answeredRecurring(lib).find(x => x.key === k); MC.answerRecurring(lib, k, null); saveLib();
+    U.recUndo = { k, prev, text: `I will ask about ${a?.name || 'it'} again.` }; render(); $('.answered')?.scrollIntoView({ block: 'center' }); },
   recUndo: () => { const u = U.recUndo; if (!u) return; MC.answerRecurring(lib, u.k, u.prev); saveLib(); U.recUndo = null; render(); },
   findMerchant: el => openFind('all', el.dataset.q),
   findScope: el => { U.find.scope = el.dataset.v; U.tx = null; render(); },
   findAllAccts: () => { U.find.acct = ''; render(); },
   findClear: () => { U.find.q = ''; U.tx = null; render(); $('[data-inp=findQ]')?.focus(); },
   findBack: () => { U.tx = null; go(U.find?.from || 'month'); },
-  closeTx: () => { U.tx = null; render(); },
+  closeTx: () => { if (history.state?.tx) history.back(); else { U.tx = null; render(); } },
   focusQ: el => { U.qFocus = el.dataset.q; render(); flash('.qcard'); },
   zoom: () => { U.zoomIn = !U.zoomIn; render(); },
   answer: el => { const q = findQ(el.dataset.q); if (q) answer(q, el.dataset.v); },
@@ -1617,8 +1626,9 @@ document.addEventListener('drop', e => {
   const f = [...(e.dataTransfer?.files || [])].filter(x => /\.pdf$/i.test(x.name) || x.type === 'application/pdf');
   if (f.length) { if (!me()) useProfile('Me'); fromFiles(f); } else { U.error = 'Drop PDF files only.'; render(); }
 });
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && U.tx) { U.tx = null; render(); } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && U.tx) act.closeTx(); });
 if (!window.pdfjsLib) U.error = 'The PDF reader did not load. Keep the vendor folder next to index.html.';
+try { const st = history.state; if (st?.view && me() && lib.statements.length && views[st.view]) Object.assign(U, { view: st.view, month: st.month ?? null, acct: st.acct || '', find: st.find || null }); } catch { /* no saved screen */ } // reload stays where you were
 render();
 
 // If anything fails outside the normal checks, say so on the page instead of doing nothing.
