@@ -1,73 +1,126 @@
 # made by 100x verify mutate
-# command: node --test --test-name-pattern="quarterly|Skip|steady monthly|card says so|recurring edges" tests/find.test.js
-# defect: engine.js:1421 word: 'weekly' becomes 'yearly'
+# command: node --test --test-name-pattern="quarterly|Skip|steady monthly|card says so|recurring edges|round 1 review|asked again" tests/find.test.js
+# defect: engine.js:1429 number: 30.44 becomes 31.44
 # exit: 1
-# digest: f2e3cc23e5b272cf
-FAIL  recurring-is-a-label. a planted defect made the check fail at engine.js:1421: word: 'weekly' becomes 'yearly' (exit 1)
+# digest: 538f056e9bf5b665
+FAIL  recurring-is-a-label. a planted defect made the check fail at engine.js:1429: number: 30.44 becomes 31.44 (exit 1)
 TAP version 13
 # Subtest: the quarterly merchant: two charges at a steady gap, so I ask; search and Recurring hold the same two rows
 ok 1 - the quarterly merchant: two charges at a steady gap, so I ask; search and Recurring hold the same two rows
   ---
-  duration_ms: 91.613125
+  duration_ms: 111.241833
   type: 'test'
   ...
 # Subtest: confirmed quarterly: November $30.58 paid, 2026 $61.16 paid, about $10.19 a month, and no report figure moves
 ok 2 - confirmed quarterly: November $30.58 paid, 2026 $61.16 paid, about $10.19 a month, and no report figure moves
   ---
-  duration_ms: 30.199709
+  duration_ms: 34.969375
   type: 'test'
   ...
 # Subtest: Skip keeps both charges findable; "only once" drops it from Recurring but never from the list
 ok 3 - Skip keeps both charges findable; "only once" drops it from Recurring but never from the list
   ---
-  duration_ms: 20.145667
+  duration_ms: 25.576584
   type: 'test'
   ...
 # Subtest: steady monthly charges are recognised without a question; uneven bills say "Timing varies"; groceries are not recurring
-ok 4 - steady monthly charges are recognised without a question; uneven bills say "Timing varies"; groceries are not recurring
+not ok 4 - steady monthly charges are recognised without a question; uneven bills say "Timing varies"; groceries are not recurring
   ---
-  duration_ms: 10.563375
+  duration_ms: 14.980292
   type: 'test'
+  location: '<project>/tests/find.test.js:161:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly deep-equal:
+    + actual - expected
+    
+      [
+        [
+          'Riverside Apartments',
+    +     '2026-12-02'
+    -     '2026-12-01'
+        ],
+        [
+          'Streambox',
+    +     '2026-12-13'
+    -     '2026-12-12'
+        ],
+        [
+          'City Power',
+    +     '2026-12-15'
+    -     '2026-12-14'
+        ],
+        [
+          'Ironworks GYM',
+    +     '2026-12-16'
+    -     '2026-12-15'
+        ]
+      ]
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+    0:
+      0: 'Riverside Apartments'
+      1: '2026-12-01'
+    1:
+      0: 'Streambox'
+      1: '2026-12-12'
+    2:
+      0: 'City Power'
+      1: '2026-12-14'
+    3:
+      0: 'Ironworks GYM'
+      1: '2026-12-15'
+  actual:
+    0:
+      0: 'Riverside Apartments'
+      1: '2026-12-02'
+    1:
+      0: 'Streambox'
+      1: '2026-12-13'
+    2:
+      0: 'City Power'
+      1: '2026-12-15'
+    3:
+      0: 'Ironworks GYM'
+      1: '2026-12-16'
+  operator: 'deepStrictEqual'
+  stack: |-
+    TestContext.<anonymous> (<project>/tests/find.test.js:172:10)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
   ...
 # Subtest: a payment to my card says so in the list
 ok 5 - a payment to my card says so in the list
   ---
-  duration_ms: 7.000708
+  duration_ms: 7.04
   type: 'test'
   ...
 # Subtest: recurring edges: a card subscription, gaps of exactly 26 and 35 days, one renewing charge asked, a yearly answer, "Timing varies" by answer
-not ok 6 - recurring edges: a card subscription, gaps of exactly 26 and 35 days, one renewing charge asked, a yearly answer, "Timing varies" by answer
+ok 6 - recurring edges: a card subscription, gaps of exactly 26 and 35 days, one renewing charge asked, a yearly answer, "Timing varies" by answer
   ---
-  duration_ms: 5.622416
+  duration_ms: 4.950041
   type: 'test'
-  location: '<project>/tests/find.test.js:188:1'
-  failureType: 'testCodeFailure'
-  error: |-
-    Expected values to be strictly equal:
-    + actual - expected
-    
-    + undefined
-    - 'Every week'
-    
-  code: 'ERR_ASSERTION'
-  name: 'AssertionError'
-  expected: 'Every week'
-  operator: 'strictEqual'
-  stack: |-
-    TestContext.<anonymous> (<project>/tests/find.test.js:203:10)
-    Test.runInAsyncScope (node:async_hooks:214:14)
-    Test.run (node:internal/test_runner/test:1047:25)
-    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
-    Test.postRun (node:internal/test_runner/test:1173:19)
-    Test.run (node:internal/test_runner/test:1101:12)
-    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
   ...
-1..6
-# tests 6
+# Subtest: round 1 review: look-alike words, a skipped month, two charges on one day, signs and dates in search, and a missing statement
+ok 7 - round 1 review: look-alike words, a skipped month, two charges on one day, signs and dates in search, and a missing statement
+  ---
+  duration_ms: 13.864625
+  type: 'test'
+  ...
+# Subtest: every answer can be asked again
+ok 8 - every answer can be asked again
+  ---
+  duration_ms: 8.619709
+  type: 'test'
+  ...
+1..8
+# tests 8
 # suites 0
-# pass 5
+# pass 7
 # fail 1
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 252.124625
+# duration_ms 324.317

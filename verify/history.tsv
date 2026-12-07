@@ -41,3 +41,17 @@ ts	id	event	commit	hash	note	result
 2026-12-07T07:19:58Z	card-payment-compare	run	dd18e25	40e6017b066d7c70	exit 0, 0.2 s	holds
 2026-12-07T07:19:58Z	own-number-answers	sync	dd18e25	40e6017b066d7c70	engine.js gained findTxns, countedAs, findGaps and recurring functions after the own-number code; none of them is called by answerOwn, reopenOwn or openQuestions; check reran green	holds
 2026-12-07T07:19:58Z	card-payment-compare	sync	dd18e25	40e6017b066d7c70	engine.js additions are new pure functions; compareSpending, transferPairs and group are unchanged; check reran green	holds
+2026-12-07T13:23:17Z	find-every-line	run	f9d3fc3	48291f5a0ba9050d	exit 0, 0.3 s	holds
+2026-12-07T13:23:17Z	recurring-is-a-label	run	f9d3fc3	48291f5a0ba9050d	exit 0, 0.3 s	holds
+2026-12-07T13:23:17Z	own-number-answers	run	f9d3fc3	48291f5a0ba9050d	exit 0, 5.9 s	holds
+2026-12-07T13:23:23Z	card-payment-compare	run	f9d3fc3	48291f5a0ba9050d	exit 0, 0.2 s	holds
+2026-12-07T13:23:24Z	recurring-is-a-label	amend	f9d3fc3	48291f5a0ba9050d	was {"property":"Recurring never moves an amount: every monthOverview figure is identical before and after any recurring answer and its Undo; Recurring and search hold the same row ids; November pays 30.58, 2026 pays 61.16, 10.19 a month, 16,200 a year for 1,350 rent; Skip and only-once keep both charges findable","covers":"engine.js","command":"node --test --test-name-pattern=\"quarterly|Skip|steady monthly|card says so|recurring edges\" tests/find.test.js","level":"sampled"} evidence: round 1 review: likely counts as not confirmed, whole-word bill words, coverage before 'did not post', answers can be asked again	unchecked
+2026-12-07T13:23:27Z	recurring-is-a-label	mutate	f9d3fc3	48291f5a0ba9050d	killed 23, survived 7, invalid 0. 30 planted of 370 possible, seed 1. Report in verify/mutation/recurring-is-a-label.txt	killed 23 of 30
+2026-12-07T13:23:27Z	find-every-line	sync	f9d3fc3	48291f5a0ba9050d	round 1 fixes touched findTxns (sign, dates) and recurring; check reran green	holds
+2026-12-07T13:23:27Z	own-number-answers	sync	f9d3fc3	48291f5a0ba9050d	round 1 fixes touched findTxns (sign, dates) and recurring; check reran green	holds
+2026-12-07T13:23:27Z	card-payment-compare	sync	f9d3fc3	48291f5a0ba9050d	round 1 fixes touched findTxns (sign, dates) and recurring; check reran green	holds
+2026-12-07T13:23:27Z	recurring-is-a-label	run	f9d3fc3	48291f5a0ba9050d	exit 0, 0.3 s	holds
+2026-12-07T13:23:34Z	find-every-line	run	f9d3fc3	48291f5a0ba9050d	exit 0, 0.3 s	holds
+2026-12-07T13:23:34Z	own-number-answers	run	f9d3fc3	48291f5a0ba9050d	exit 0, 5.9 s	holds
+2026-12-07T13:23:40Z	card-payment-compare	run	f9d3fc3	48291f5a0ba9050d	exit 0, 0.2 s	holds
+2026-12-07T13:23:40Z	recurring-is-a-label	run	f9d3fc3	48291f5a0ba9050d	exit 0, 0.3 s	holds
