@@ -588,9 +588,14 @@ function questionCard(qs, heading) {
     if (U.qnew === q.id) buttons += newAccountForm(q, q.sure && q.issuer?.length ? `${issuer} card` : q.group, word === 'card' ? 'card' : 'loan', `Save ${word}`);
   }
   if (q.type === 'own') {
-    buttons = U.qnew === q.id ? newAccountForm(q, `Account ••${q.digits.slice(-4)}`, 'savings', 'Save account')
+    // Several transfers to one account number: list each one, ticked. One answer covers the ticked ones; unticked ones stay open.
+    const many = q.items.length > 1, off = U.ownOff || new Set();
+    const list = many ? `<ul class="picklist wide">${q.items.map(i => `<li><label class="pick"><input type="checkbox" data-chg="ownpick" value="${esc(i.t.id)}" ${off.has(i.t.id) ? '' : 'checked'}>
+        <span class="pl"><b>${M.dollars(Math.abs(i.t.amount))}</b> · ${D.short(i.t.posted)} · ${i.dir === 'out' ? 'from' : 'into'} ${esc(i.acct)}</span></label></li>`).join('')}</ul>
+      <p class="muted small wide">Untick any that are not yours. They stay open.</p>` : '';
+    buttons = list + (U.qnew === q.id ? newAccountForm(q, `Account ••${q.digits.slice(-4)}`, 'savings', 'Save account')
       : q.match ? b('acct:' + q.match, `Yes, ${esc(MC.accountName(lib, q.match))}`, 'pri') + `<button data-act="qnew">Another account of mine</button>` + b('others', 'No, someone else')
-      : `<button class="pri" data-act="qnew">Yes, it is mine</button>` + b('others', 'No, someone else or a payment');
+      : `<button class="pri" data-act="qnew">${many ? 'Yes, they are mine' : 'Yes, it is mine'}</button>` + b('others', many ? "No, someone else's" : 'No, someone else or a payment'));
   }
   if (q.type === 'cardpick') {
     // Tick the payments you know went to this card. Unticked ones stay open; nothing is guessed from the word "Chase".
@@ -627,6 +632,7 @@ function answerResult() {
   const down = PARTS.filter(([k]) => now[k] < r.snap[k]), up = PARTS.filter(([k]) => now[k] > r.snap[k]);
   const line = !r.plain && down.length === 1 && up.length === 1 ? `Moved ${M.dollars(r.snap[down[0][0]] - now[down[0][0]])} from ${down[0][1]} to ${up[0][1]}.` : r.text;
   return `<div class="answered" role="status"><p><b>${esc(line)}</b> ${U.undo ? '<button class="link" data-act="undo">Undo</button>' : ''}</p>
+    ${r.changed ? `<details class="small changeone"><summary>Change one</summary><ul class="entries">${r.changed.map(id => txById(id)).filter(Boolean).map(t => `<li class="entry"><span>${D.short(t.posted)}</span><span class="ea">${M.dollars(Math.abs(t.amount))}</span><button class="link small" data-act="reopen" data-id="${esc(t.id)}">Not this one</button></li>`).join('')}</ul></details>` : ''}
     ${r.remember ? `<p class="small muted">${esc(r.remember)} ${r.thisTime ? '<button class="link" data-act="thisTime">This time only</button>' : ''}${r.billAll ? `<button class="link" data-act="billAll">Count every ${esc(r.billAll.name)} payment as a bill</button>` : ''}</p>` : ''}</div>`;
 }
 
@@ -688,6 +694,7 @@ function sheet() {
     ${link ? `<div class="pairbox"><b>${link.dir === 'out' ? (MC.isOwnRef(lib, link.link.account) ? 'Went to' : 'Paid to') : 'Came from'} ${esc(MC.accountName(lib, link.link.account))}</b>
       <p class="muted small">${link.link.remembered ? 'Known from an earlier answer.' : 'You confirmed this account.'}${MC.isOwnRef(lib, link.link.account) ? ` The ${t.amount < 0 ? 'deposit' : 'withdrawal'} is not on a statement here yet, so the two entries are not matched.` : ''}</p>
       <form class="row" data-form="linkOne" data-id="${esc(t.id)}"><select name="acct" aria-label="Change account">${accountOptions(link.link.account)}</select><button>Change</button></form></div>` : ''}
+    ${!q && MC.numberOf(t) && (link || MC.saidNotOwn(lib, t)) ? `<div class="pairbox">${link ? '' : `<b>You said this went to someone else.</b>`}<p class="small"><button class="link" data-act="reopen" data-id="${esc(t.id)}">Not this one</button> <span class="muted">asks about this transfer again on its own. Your other answers stay.</span></p></div>` : ''}
     ${q ? `<div class="pairbox"><b>${esc(q.title)}</b><button class="link small" data-act="closeTx">Answer it on the page</button></div>` : ''}
     <div class="pdfwrap tall" id="sheetPdf"><p class="muted small pad">Loading the PDF…</p></div>
     <button class="link small" data-act="zoom">${U.zoomIn ? 'Fit the whole line' : 'Zoom in to read'}</button>
@@ -977,7 +984,21 @@ function before(q) {
 }
 function answered(snap, text, more = {}) { saveLib(); U.answered = { ...snap, text, ...more }; U.qnew = null; U.qyes = null; U.qFocus = null; U.error = null; U.qDone = (U.qDone || 0) + 1; render(); }
 /** Links a row to an account. A number you say is yours, or a card the bank names, is remembered for later rows. */
+/** Answer an account-number question: the ticked transfers get the answer, unticked ones stay open. ref null = someone else's. */
+function ownAnswer(q, ref, snap = before(q)) {
+  const all = q.rows.map(t => t.id), off = U.ownOff || new Set(), ticked = all.filter(id => !off.has(id));
+  if (!ticked.length) { U.undo = null; U.error = 'Tick at least one transfer, or choose Skip for now.'; render(); return; }
+  MC.answerOwn(lib, all, ticked, ref); U.ownOff = new Set();
+  const k = q.digits.slice(-4), name = ref ? MC.accountName(lib, ref) : null, rows = q.rows.filter(t => ticked.includes(t.id));
+  const sum = M.dollars(rows.reduce((n, t) => n + Math.abs(t.amount), 0)), left = all.length - ticked.length;
+  const one = rows.length === 1, verb = rows[0].amount < 0 ? 'went to' : 'came from';
+  const text = ref ? (one ? `${sum} ${verb} ${name}.` : `Linked ${rows.length} transfers (${sum}) to ${name}.`) : (one ? `Kept ${sum} as money to or from someone else.` : `Kept ${rows.length} transfers (${sum}) as someone else's.`);
+  const ms = MC.moveStatus(lib), unseen = ref && rows.some(t => ms[t.id]?.how !== 'matched');
+  const remember = `${ref ? `Remembered for next time: ••${k} is your ${name.replace(/ ••\d+$/, '')}.` : `Remembered: ••${k} is someone else's.`}${unseen ? ' Each transfer is still checked on its own: the other side has not appeared yet.' : ''}${left ? ` ${plural(left, 'transfer')} you unticked ${left === 1 ? 'stays' : 'stay'} open.` : ''}`;
+  answered(snap, text, { plain: !one, remember, changed: rows.length > 1 ? ticked : null, ...(ref ? { thisTime: { own: k } } : {}) });
+}
 function linkTo(q, ref, snap = before(q)) {
+  if (q.type === 'own') return ownAnswer(q, ref, snap);
   const amt = M.dollars(Math.abs(q.t.amount)), name = MC.accountName(lib, ref);
   MC.linkRows(lib, [q.t.id], ref, q.group);
   const acct = lib.accounts.find(a => 'id:' + a.id === ref);
@@ -994,6 +1015,7 @@ function linkTo(q, ref, snap = before(q)) {
 }
 function answer(q, v) {
   const name = nameOf(q.t), amt = M.dollars(Math.abs(q.t.amount)), snap = before(q);
+  if (q.type === 'own' && v === 'others') return ownAnswer(q, null, snap);
   if (q.type === 'invest') {
     if (v === 'yes') {
       const id = 'a' + Date.now().toString(36); lib.accounts.push({ id, name: `${q.name} account`, type: 'investment', last4: null });
@@ -1035,6 +1057,9 @@ const act = {
   viewMonth: el => { U.month = +el.dataset.v; U.acct = ''; U.notice = null; go('month'); },
   closeImport: () => { U.lastImport = null; render(); },
   closeImportBox: () => { U.importResult = null; render(); },
+  // "Not this one": reopen one transfer; the others keep their answer. Undo puts it back.
+  reopen: el => { const t = txById(el.dataset.id); if (!t) return; const snap = before({ t }); MC.reopenOwn(lib, t.id);
+    U.tx = null; answered(snap, `The ${M.dollars(Math.abs(t.amount))} transfer on ${D.short(t.posted)} is open again. I will ask about it on its own.`, { plain: true }); },
   retry: el => retryWaiting(el.dataset.key),
   report: el => { U.report = U.report === el.dataset.key ? null : el.dataset.key; render(); },
   dropWaiting: async el => { const k = el.dataset.key; lib.waiting = waiting().filter(w => w.key !== k); if (!lib.statements.some(s => s.pdfKey === k)) await idb.del(`${profiles.current}|pdf|${k}`).catch(() => {}); saveLib(); render(); },
@@ -1158,6 +1183,7 @@ const forms = {
   addPayday(f) { const d = D.fromIso(f.day.value); if (d == null) return; lib.paydays = [...new Set([...lib.paydays, d])].sort((a, b) => a - b); U.cyc = null; saveLib(); render(); },
 };
 const changes = {
+  ownpick: el => { const s = U.ownOff ||= new Set(); if (el.checked) s.delete(el.value); else s.add(el.value); },
   files: el => { const f = [...el.files]; el.value = ''; if (f.length) fromFiles(f); }, // cleared so the same file can be chosen again
   acct: el => { U.acct = el.value; U.detail = null; U.tx = null; render(); },
   onlyFlagged: el => { U.onlyFlagged = el.checked; render(); },
