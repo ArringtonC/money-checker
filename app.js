@@ -37,7 +37,7 @@ const U = { view: 'home', notice: null, error: null };
 function resetUI() {
   Object.assign(U, { statementId: null, rowId: null, onlyFlagged: false, fix: null, cyc: null, vs: null, day: null, moved: null, a: null, b: null,
     month: null, acct: '', detail: null, tx: null, lastImport: null, openConn: null, confirmDelete: false, showFile: false, paydayOpen: false,
-    review: false, qnew: null, undo: null, answered: null, walk: null, walkAt: null, ask: false, more: false, filesOpen: false, importResult: null, failed: [], report: null, reviewFrom: null, year: null, cmpPick: null, cmp: null, cmpDaily: false, yearSum: false });
+    review: false, qnew: null, undo: null, answered: null, walk: null, walkAt: null, ask: false, more: false, filesOpen: false, importResult: null, failed: [], report: null, reviewFrom: null, year: null, cmpPick: null, cmp: null, cmpDaily: false, yearSum: false, find: null });
 }
 resetUI();
 let waitChecked = false; // waiting files are tried again once per page load
@@ -386,7 +386,8 @@ views.year = () => {
       <span class="ll">${pick ? `<span class="check" aria-hidden="true">${on ? '✓' : ''}</span>` : FOLDER}<span class="lt"><b class="serif">${monthWord(m)}</b><span class="muted small">${monthSpan(m)}</span></span></span>
       <span class="la small">In ${M.dollars(ov.received)} · Withdrawn ${M.dollars(ov.withdrawn)}${ov.groups.cardBuy.cents ? ` · Card ${M.dollars(ov.groups.cardBuy.cents)}` : ''}</span>${pick ? '' : chev}</button></li>`; }).join('')}</ul>
   <div class="row monthfoot">${ms.length > 1 && !pick ? '<button data-act="cmpStart">Compare months</button>' : ''}
-    <button data-act="yearSum" aria-expanded="${!!U.yearSum}">${U.yearSum ? 'Hide year summary' : 'Year summary'}</button></div>
+    <button data-act="yearSum" aria-expanded="${!!U.yearSum}">${U.yearSum ? 'Hide year summary' : 'Year summary'}</button>
+    ${pick ? '' : '<button data-act="findOpen" data-v="year">View all transactions</button>'}</div>
   ${sum}`;
 };
 function yearSummary(ms) {
@@ -466,7 +467,7 @@ views.month = () => {
   </header>
   <div class="covwrap"><p class="muted small">Monthly report · ${cov.line ? esc(cov.line) : cov.from == null ? esc(cov.text) : `${span(cov.from, cov.to)}${cov.full ? '' : ` · ${days} of ${daysIn(U.month)} days`}`}</p></div>
   ${reportOverview(ov, qs, sp)}
-  ${U.walk == null ? `<p><button data-act="walk" data-v="${U.walkAt ?? 0}">${U.walkAt != null ? `Continue the walkthrough (${U.walkAt + 1} of 4)` : 'Walk me through my report'}</button></p>` : ''}
+  <div class="row reportacts"><button data-act="findOpen" data-v="month">View all transactions</button>${U.walk == null ? `<button data-act="walk" data-v="${U.walkAt ?? 0}">${U.walkAt != null ? `Continue the walkthrough (${U.walkAt + 1} of 4)` : 'Walk me through my report'}</button>` : ''}</div>
   <section class="rsec" id="r-in">${walkGuide(0, ov, sp, qs)}<div class="spread"><h2 class="serif">Money in</h2><b class="rbig">${M.dollars(ov.received)}</b></div>
     <details ${U.detail === 'in' ? 'open' : ''}><summary>${inRows.length ? plural(inRows.length, 'deposit') : 'Nothing came in'}</summary>${txList(inRows)}</details></section>
   <section class="rsec" id="r-bills">${walkGuide(1, ov, sp, qs)}<div class="spread"><h2 class="serif">Bills</h2><b class="rbig">${M.dollars(g.bills.cents)}</b></div>
@@ -635,6 +636,61 @@ views.reports = () => {
   ${yearsOf().map(y => `<h2 class="serif">${y}</h2><ul class="months">${monthsOf(y).map(m => { const ov = MC.monthOverview(lib, m);
     return `<li><button class="monthrow" data-act="viewMonth" data-v="${m}"><span class="ll">${FOLDER}<span class="lt"><b class="serif">${monthWord(m)}</b><span class="muted small">${monthSpan(m)}</span></span></span>
       <span class="la small">Spent ${M.dollars(ov.spent)}</span>${chev}</button></li>`; }).join('')}</ul>`).join('')}`;
+};
+
+// ---------- All transactions: every row the statements hold, found by name, the bank's words or amount ----------
+/** Opens on the report's own month (or year) and account. U.month and U.acct are not touched, so going back finds the report as it was. */
+function openFind(scope, q = '') {
+  if (U.view === 'txns' && U.find) { U.find = { ...U.find, q, scope }; U.tx = null; go('txns'); return; } // from a row inside the list: Back returns to the list
+  const m = U.month ?? MC.latestMonth(lib);
+  U.find = { q, scope, month: m, year: U.view === 'year' ? U.year : D.year(m), acct: U.view === 'year' ? '' : U.acct || '', from: U.view === 'year' ? 'year' : 'month' }; // the year summary has no account filter
+  U.tx = null; go('txns');
+}
+const findWhen = f => f.scope === 'month' ? monthWord(f.month) : f.scope === 'year' ? String(f.year) : 'All imported dates';
+/** The dates the list covers: the month or year, cut to the days your statements cover. */
+function findRange(f) {
+  const lo = Math.min(...lib.statements.map(s => s.periodStart)), hi = Math.max(...lib.statements.map(s => s.periodEnd));
+  const [a, b] = f.scope === 'month' ? [D.monthStart(f.month), D.monthEnd(f.month)] : f.scope === 'year' ? [D.day(f.year, 1, 1), D.day(f.year, 12, 31)] : [lo, hi];
+  return [Math.max(a, lo), Math.min(b, hi)];
+}
+function findRow(t, where, years) {
+  const n = MC.displayName(t.head || t.description), s = stmtOf(t), w = where[t.id];
+  return `<li><button class="tx fx ${t.id === U.tx ? 'on' : ''}" data-act="tx" data-id="${esc(t.id)}">
+    <span class="td">${D.short(t.posted)}${years ? `<span class="muted small">${D.year(t.posted)}</span>` : ''}</span>
+    <span class="tn"><b>${esc(n.name)}</b>${n.confident ? `<span class="to">${esc(t.description)}</span>` : ''}
+      <span class="fmeta">${s ? esc(MC.accountLabel(s)) : ''}${w ? ` · <span class="cat${w.label === 'Needs an answer' ? ' need' : ''}">${esc(w.label)}</span>` : ''}</span></span>
+    <span class="tm">${M.signed(t.amount)}</span></button></li>`;
+}
+/** The count, the gaps and the rows. Typing in the search box redraws only this part, so the box keeps its focus. */
+function findBody(f) {
+  const [from, to] = findRange(f), rows = MC.findTxns(lib, { q: f.q, from, to, account: f.acct || null });
+  const all = f.q ? MC.findTxns(lib, { from, to, account: f.acct || null }).length : rows.length;
+  const where = MC.countedAs(lib, rows), years = new Set(rows.map(t => D.year(t.posted))).size > 1;
+  const gaps = MC.findGaps(lib, from, to, f.acct || null), wait = waiting();
+  const gapLines = [...gaps.map(g => g.kind === 'short'
+      ? `<li>${esc(g.label)}, ${span(g.from, g.to)}: the lines I read differ from the PDF's balance by ${M.dollars(Math.abs(g.cents))}, so a line may be missing. <button class="link" data-act="rows" data-id="${esc(g.statementId)}">Check the statement</button></li>`
+      : `<li>${esc(g.label)} has no statement for ${span(g.from, g.to)}.</li>`),
+    ...(wait.length ? [`<li>${plural(wait.length, 'file')} did not import, so ${wait.length === 1 ? 'its' : 'their'} transactions are not here. <button class="link" data-act="view" data-v="files">See ${wait.length === 1 ? 'it' : 'them'}</button></li>`] : [])];
+  return `<p class="muted small" role="status">${f.q ? `${plural(rows.length, 'match', 'matches')} of ${plural(all, 'transaction')}` : plural(rows.length, 'transaction')} · ${span(from, to)}</p>
+    ${gapLines.length ? `<details class="gaps"><summary>${plural(gapLines.length, 'gap')} in what I could read</summary><ul>${gapLines.join('')}</ul></details>` : ''}
+    ${rows.length ? `<ul class="txl">${rows.map(t => findRow(t, where, years)).join('')}</ul>`
+      : `<p>No transaction matches “${esc(f.q)}” in ${esc(findWhen(f))}${f.acct ? ' for this account' : ''}.</p>${f.scope !== 'all' ? '<p><button data-act="findScope" data-v="all">Search all imported dates</button></p>' : ''}`}`;
+}
+views.txns = () => {
+  if (!lib.statements.length) return emptyStart();
+  const f = U.find ||= { q: '', scope: 'month', month: U.month ?? MC.latestMonth(lib), year: D.year(MC.latestMonth(lib)), acct: '', from: 'month' };
+  const keys = [...new Set(lib.statements.map(s => s.accountKey))], labelOf = k => MC.accountLabel(lib.statements.find(s => s.accountKey === k));
+  const home = f.scope === 'year' || f.from === 'year' ? 'year' : 'month';
+  return `<button class="link back" data-act="findBack">‹ ${f.from === 'year' ? esc(String(f.year)) : esc(D.monthName(f.month))}</button>
+  <h1 class="serif">All transactions</h1>
+  <div class="findbar">
+    <label class="search"><span class="sr">Search transactions</span><input type="search" data-inp="findQ" value="${esc(f.q)}" placeholder="Name, the bank's words, or an amount" autocomplete="off" enterkeyhint="search"></label>
+    <div class="row findopts"><div class="row seg" role="group" aria-label="Dates">
+      <button data-act="findScope" data-v="${home}" aria-pressed="${f.scope !== 'all'}">${esc(home === 'year' ? String(f.year) : monthWord(f.month))}</button>
+      <button data-act="findScope" data-v="all" aria-pressed="${f.scope === 'all'}">All imported dates</button></div>
+      <label class="acctsel"><span class="sr">Account</span><select data-chg="findAcct"><option value="">All accounts</option>${keys.map(k => `<option value="${k}" ${k === f.acct ? 'selected' : ''}>${esc(labelOf(k))}</option>`).join('')}</select></label></div>
+  </div>
+  <div id="findBody">${findBody(f)}</div>`;
 };
 
 // ---------- Cash minus card debt: the number, the change and the dates first; the balances one tap away ----------
@@ -892,6 +948,8 @@ function sheet() {
     <div class="spread"><h2 class="serif">${esc(title)}</h2><button class="icon" data-act="closeTx" aria-label="Close">✕</button></div>
     <p><b>${M.signed(t.amount)}</b> · ${D.withWeekday(t.posted)} · ${esc(MC.accountLabel(s))}</p>
     <div class="bankline"><span class="muted small">The bank's line</span><p>${esc(D.iso(row.posted).slice(5))} · ${esc(t.description)} · ${M.signed(row.amount)}${row.printedBalance != null ? ` · balance ${M.plain(row.printedBalance)}` : ''}</p></div>
+    ${(() => { const w = MC.countedAs(lib, [t])[t.id], tr = /TRANSFER\s+(?:TO|FROM)\s*:\s*X+(\d{4})/i.exec(t.description), q = tr ? `transfer ${tr[1]}` : n.name.toLowerCase();
+      return `<p class="small">${w ? `Counts as <b>${esc(w.label)}</b> in ${monthWord(t.posted)}. ` : ''}<button class="link" data-act="findMerchant" data-q="${esc(q)}">See every “${esc(n.name)}” transaction</button></p>`; })()}
     ${other && pair.how === 'statements' ? `<div class="pairbox"><b>We found this payment on both statements.</b>
       <div class="pair2"><div><span class="muted small">Left ${esc(MC.accountLabel(stmtOf(pair.out)))}</span><b>${M.dollars(-pair.out.amount)}</b><span>${D.withWeekday(pair.out.posted)}</span><span class="muted small">“${esc(pair.out.description)}”</span></div>
         <div><span class="muted small">Paid to ${esc(MC.accountLabel(stmtOf(pair.in)))}</span><b>${M.dollars(pair.in.amount)}</b><span>${D.withWeekday(pair.in.posted)}</span><span class="muted small">“${esc(pair.in.description)}”</span></div></div>
@@ -1176,13 +1234,13 @@ function render() {
   const p = me();
   $('#side').hidden = !p;
   if (p) { $('#profileBtn').textContent = p.name + ' ▾'; $('#profileBtn').setAttribute('aria-label', 'Profile and backup'); $('#profileBtn').title = 'Profile and backup'; }
-  document.querySelectorAll('#side [data-v]').forEach(b => { b.setAttribute('aria-current', b.dataset.v === (['years', 'year', 'files', 'compare', 'statements'].includes(U.view) ? 'home' : ['month', 'patterns', 'paycheck', 'spend'].includes(U.view) || (U.review && U.reviewFrom) ? 'reports' : U.view) ? 'page' : 'false'); if (b.id !== 'profileBtn') b.hidden = !!p && !lib.statements.length && b.dataset.v !== 'home'; });
+  document.querySelectorAll('#side [data-v]').forEach(b => { b.setAttribute('aria-current', b.dataset.v === (['years', 'year', 'files', 'compare', 'statements'].includes(U.view) ? 'home' : ['month', 'patterns', 'paycheck', 'spend', 'txns'].includes(U.view) || (U.review && U.reviewFrom) ? 'reports' : U.view) ? 'page' : 'false'); if (b.id !== 'profileBtn') b.hidden = !!p && !lib.statements.length && b.dataset.v !== 'home'; });
   const accBtn = document.querySelector('#side nav [data-v="accounts"]'), nq = p && lib.statements.length ? MC.openQuestions(lib).length : 0;
   if (accBtn) accBtn.textContent = 'Accounts'; // the count lives on Review transactions, so the nav stays quiet
   const msgs = (U.error ? `<div class="error" role="alert">${esc(U.error)}</div>` : '') + (U.notice ? `<div class="notice" role="status">${esc(U.notice)}</div>` : '');
   $('#main').innerHTML = msgs + (p ? (views[U.view] || views.month)() : views.welcome());
   $('#sheet').innerHTML = p ? sheet() : '';
-  if (p && !restoring) try { history.replaceState({ view: U.view, month: U.month, acct: U.acct }, ''); } catch { /* file: pages may refuse */ } // Back returns to this screen
+  if (p && !restoring) saveState(); // Back returns to this screen
   document.body.classList.toggle('no-side', !p); // first visit: no side menu, so the page uses the whole width
   document.body.classList.toggle('has-sheet', !!(p && U.tx && $('#sheet').firstElementChild));
   if (p && U.view === 'accounts') { const s = stmt(); if (s) drawPdf(s, MC.txns(lib, s).find(t => t.id === U.rowId), 'pdfWrap'); }
@@ -1190,9 +1248,10 @@ function render() {
   if (p) checkWaiting();
 }
 // Browser Back goes to the screen before, not out of the app.
+function saveState() { try { history.replaceState({ view: U.view, month: U.month, acct: U.acct, find: U.find || null }, ''); } catch { /* file: pages may refuse */ } }
 let restoring = false;
-window.addEventListener('popstate', e => { const st = e.state; if (!st || !me()) return; restoring = true; Object.assign(U, { month: st.month, acct: st.acct || '', review: false, reviewFrom: null, tx: null }); go(st.view); restoring = false; });
-function go(view) { if (!restoring && me()) try { history.pushState({ view, month: U.month, acct: U.acct }, ''); } catch { /* file: pages may refuse; Back then leaves */ }
+window.addEventListener('popstate', e => { const st = e.state; if (!st || !me()) return; restoring = true; Object.assign(U, { month: st.month, acct: st.acct || '', find: st.find ? { ...st.find } : U.find, review: false, reviewFrom: null, tx: null }); go(st.view); restoring = false; });
+function go(view) { if (!restoring && me()) try { history.pushState({ view, month: U.month, acct: U.acct, find: U.find || null }, ''); } catch { /* file: pages may refuse; Back then leaves */ }
   U.view = view; if (view !== 'home' && view !== 'years') U.notice = null; U.error = null; U.detail = null; U.answered = null; U.qDone = 0; U.qFocus = null; render(); window.scrollTo(0, 0); }
 function flash(sel) { const el = $(sel); if (!el) return; el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); }
 function setBills(list) { lib.billMerchants = [...new Set(list)].sort(); saveLib(); }
@@ -1308,6 +1367,10 @@ const act = {
   closeAnswered: () => { U.answered = null; render(); },
   detail: el => { U.detail = U.detail === el.dataset.v ? null : el.dataset.v; render(); },
   tx: el => { U.tx = el.dataset.id; render(); },
+  findOpen: el => openFind(el.dataset.v || 'month'),
+  findMerchant: el => openFind('all', el.dataset.q),
+  findScope: el => { U.find.scope = el.dataset.v; U.tx = null; render(); },
+  findBack: () => { U.tx = null; go(U.find?.from === 'year' ? 'year' : 'month'); },
   closeTx: () => { U.tx = null; render(); },
   focusQ: el => { U.qFocus = el.dataset.q; render(); flash('.qcard'); },
   zoom: () => { U.zoomIn = !U.zoomIn; render(); },
@@ -1435,6 +1498,7 @@ const changes = {
   ownpick: el => { const s = U.ownOff ||= new Set(); if (el.checked) s.delete(el.value); else s.add(el.value); },
   files: el => { const f = [...el.files]; el.value = ''; if (!f.length) return; if (!me()) useProfile('Me'); fromFiles(f); }, // cleared so the same file can be chosen again
   acct: el => { U.acct = el.value; U.detail = null; U.tx = null; render(); },
+  findAcct: el => { U.find.acct = el.value; U.tx = null; render(); },
   onlyFlagged: el => { U.onlyFlagged = el.checked; render(); },
   vs: el => { U.vs = +el.value; render(); },
   a: el => { U.a = +el.value; if (U.a === U.b) U.b = null; render(); },
@@ -1442,6 +1506,7 @@ const changes = {
 };
 const inputs = {
   fixAmount: el => { U.fix.amount = el.value; },
+  findQ: el => { U.find.q = el.value; U.tx = null; $('#findBody').innerHTML = findBody(U.find); $('#sheet').innerHTML = ''; document.body.classList.remove('has-sheet'); saveState(); },
   fixDate: el => { U.fix.date = el.value; },
   day: el => { U.day = +el.value; const y = window.scrollY; render(); window.scrollTo(0, y); $('#daySlider')?.focus(); },
 };
