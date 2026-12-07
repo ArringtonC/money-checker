@@ -1382,10 +1382,45 @@ function validateExport(f) {
   return p;
 }
 
+// ---------- Find any row: by name, by the bank's own words, or by amount. Finding never depends on how a row is sorted. ----------
+/** "$30.58", "30.58" and "30" find a $30.58 row; "klemm" finds "ZQX*KLEMM 8841". Every word must match. */
+function findTxns(lib, { q = '', from = null, to = null, account = null } = {}) {
+  const ko = keyOf(lib), words = String(q).toLowerCase().replace(/\$/g, ' ').replace(/(\d),(\d)/g, '$1$2').split(/\s+/).filter(Boolean);
+  const hit = (t, w) => {
+    const amt = (Math.abs(t.amount) / 100).toFixed(2);
+    if (/^\d+\.\d{0,2}$/.test(w) && amt.startsWith(w)) return true;
+    if (/^\d+$/.test(w) && amt.split('.')[0] === w) return true;
+    return (displayName(t.head || t.description).name + ' ' + t.description).toLowerCase().includes(w);
+  };
+  return allTxns(lib).filter(t => (from == null || t.posted >= from) && (to == null || t.posted <= to)
+    && (!account || ko[t.statementId] === account) && words.every(w => hit(t, w)));
+}
+const COUNTED = { income: 'Money in', bills: 'Bills', everyday: 'Everyday purchases', cash: 'Cash withdrawals', fees: 'Bank fees', debt: 'Debt payments',
+  moved: 'Moved between my accounts', sentOut: 'Sent to other people', maybeBill: 'Needs an answer', unsorted: 'Needs an answer',
+  unknownOut: 'Destination unknown', unknownIn: 'Source unknown', cardBuy: 'Card purchases', cardCredit: 'Card credits', cardPay: 'Payments to this card' };
+/** Where each row counts in its month's report, read from monthOverview so the list and the report never disagree. */
+function countedAs(lib, rows) {
+  const out = {};
+  for (const m of [...new Set(rows.map(t => D.monthStart(t.posted)))]) {
+    const g = monthOverview(lib, m).groups;
+    for (const k of Object.keys(COUNTED)) for (const t of g[k].rows) out[t.id] = { k, label: COUNTED[k] };
+  }
+  return out;
+}
+/** What may be missing between `from` and `to`: statements that do not add up to their printed balance, and days an account has no statement. */
+function findGaps(lib, from, to, account = null) {
+  const short = lib.statements.filter(s => (!account || s.accountKey === account) && s.periodStart <= to && s.periodEnd >= from && difference(lib, s) !== 0)
+    .map(s => ({ kind: 'short', label: accountLabel(s), from: s.periodStart, to: s.periodEnd, cents: difference(lib, s), statementId: s.id }));
+  const lo = Math.max(from, Math.min(...lib.statements.map(s => s.periodStart))), hi = Math.min(to, Math.max(...lib.statements.map(s => s.periodEnd)));
+  const days = accountKeys(lib, account).flatMap(k => { const st = lib.statements.filter(s => s.accountKey === k);
+    return lo > hi ? [] : gaps(lo, hi, mergeRanges(st.map(s => [s.periodStart, s.periodEnd]))).map(g => ({ kind: 'days', label: accountLabel(st[0]), from: g[0], to: g[1] })); });
+  return [...short, ...days];
+}
+
 const MC = { D, M, FLAG_WORDS, LAYOUT, LAYOUTS, ReadError, linesFromItems, readPdf, parseStatement, parseRedstone, parseChase, guessBank, newLibrary, accountLabel, txns, allTxns,
   computedClosing, difference, addStatement, mergeRanges, gaps, coverage, KINDS, KIND_TITLE, merchant, classifier, kind, category,
   suspectedBills, payrollCandidates, buildCycles, containing, dayNumber, totals, categories, rowsInCycle, rowsInMonth, compare,
   monthReport, repeatAcross, transferPairs, moveStatus, rememberedOwn, isOwnRef, payeeWords, payee, titled, displayName, likelyBills, group, isChecked, openQuestions, ACCOUNT_TYPES, accountList, accountName, linkQuestions, linkGroups, linkRows, connections, GROUPS, GROUP_TITLE, monthCoverage, accountStatus, importSummary, monthsCovered, latestMonth,
-  monthOverview, monthObservation, monthPaychecks, standing, balanceAt, compareSpending, investKey, answerOwn, reopenOwn, numberOf, saidNotOwn, answeredNumbers, forgetNumber, numberFits, splitNumber, EXPORT_FORMAT, EXPORT_VERSION, fileName, exportFile, validateExport };
+  monthOverview, findTxns, countedAs, findGaps, COUNTED, monthObservation, monthPaychecks, standing, balanceAt, compareSpending, investKey, answerOwn, reopenOwn, numberOf, saidNotOwn, answeredNumbers, forgetNumber, numberFits, splitNumber, EXPORT_FORMAT, EXPORT_VERSION, fileName, exportFile, validateExport };
 if (typeof module !== 'undefined' && module.exports) module.exports = MC; else root.MC = MC;
 })(this);

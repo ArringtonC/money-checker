@@ -1,0 +1,113 @@
+// Run: npm test. Can a person find every posted line? Made-up statements from tools/make-sample-history.js, compared line by line.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const MC = require('../engine.js');
+const H = require('../tools/make-sample-history.js');
+const { D } = MC;
+const pdfjs = (() => { const w = console.warn, l = console.log; console.warn = console.log = () => {};
+  try { return require('pdfjs-dist/legacy/build/pdf.js'); } finally { console.warn = w; console.log = l; } })();
+const quiet = async f => { const w = console.log; console.log = () => {}; try { return await f(); } finally { console.log = w; } };
+
+async function load(files, lib = MC.newLibrary()) {
+  for (const f of files) (await quiet(() => MC.readPdf(pdfjs, new Uint8Array(f.bytes)))).forEach(s => MC.addStatement(lib, s));
+  return lib;
+}
+/** Every truth line must match exactly one list row on account, date, cents, the bank's first line and page. Returns what does not. */
+function compare(lib, truth, list = MC.allTxns(lib)) {
+  const ko = Object.fromEntries(lib.statements.map(s => [s.id, s.accountKey]));
+  const key = r => [r.account, r.date, r.cents, r.description, r.page].join(' | ');
+  const have = new Map();
+  for (const t of list) { const k = key({ account: ko[t.statementId], date: D.iso(t.posted), cents: t.amount, description: t.head || t.description, page: t.page }); have.set(k, (have.get(k) || 0) + 1); }
+  const want = new Map(); for (const r of truth) want.set(key(r), (want.get(key(r)) || 0) + 1);
+  const bad = [];
+  for (const [k, n] of want) if ((have.get(k) || 0) !== n) bad.push(`expected ${n}, found ${have.get(k) || 0}: ${k}`);
+  for (const [k, n] of have) if (!want.has(k)) bad.push(`not in the PDF (${n}): ${k}`);
+  return bad;
+}
+const FILES = H.build(), TRUTH = FILES.flatMap(f => f.truth);
+
+test('every posted line is in the list once, with its own date, amount, words and page, account by account', async () => {
+  const lib = await load(FILES);
+  assert.deepEqual(compare(lib, TRUTH), []);
+  for (const acct of ['214', '381', '6060']) {
+    const n = TRUTH.filter(r => r.account === acct).length;
+    assert.equal(MC.findTxns(lib, { account: acct }).length, n, `account ••${acct}`);
+  }
+  assert.equal(MC.allTxns(lib).length, 61);
+  assert.ok(TRUTH.some(r => r.page === 2 && r.account === '381'), 'November Savings is on page 2');
+});
+
+test('two identical purchases on the same day both survive, and importing every file again adds nothing', async () => {
+  const lib = await load(FILES);
+  const cafe = MC.findTxns(lib, { q: 'corner cafe 9.75', from: D.day(2026, 11, 3), to: D.day(2026, 11, 3) });
+  assert.equal(cafe.length, 2);
+  assert.notEqual(cafe[0].id, cafe[1].id);
+  const ids = MC.allTxns(lib).map(t => t.id).join();
+  await load(FILES, lib); await load([...FILES].reverse(), lib);
+  assert.equal(MC.allTxns(lib).map(t => t.id).join(), ids);
+});
+
+test('planted: a copy of the list missing one of the identical purchases fails the line-by-line check', async () => {
+  const lib = await load(FILES);
+  const list = MC.allTxns(lib), i = list.findIndex(t => /CORNER CAFE/.test(t.description) && D.iso(t.posted) === '2026-11-03');
+  const bad = compare(lib, TRUTH, list.filter((_, j) => j !== i));
+  assert.equal(bad.length, 1);
+  assert.match(bad[0], /expected 2, found 1: 214 \| 2026-11-03 \| -975 \| Point Of Sale Withdrawal CORNER CAFE \| 1/);
+  // The same mistake inside the reader (same-day twins sharing one id) is caught too.
+  const twins = list.map(t => ({ ...t, id: t.id.replace(/#\d+$/, '') })), seen = new Set();
+  assert.equal(compare(lib, TRUTH, twins.filter(t => !seen.has(t.id) && seen.add(t.id))).length, 1);
+});
+
+test('a line the reader never got shows as a gap: the statement no longer adds up to its printed balance', async () => {
+  const drop = H.MONTHS['11'].checking.findIndex(r => /CORNER CAFE/.test(r[1]));
+  const lib = await load(H.build({ month: '11', acct: 'checking', index: drop }));
+  assert.equal(compare(lib, TRUTH).length, 1);
+  const gaps = MC.findGaps(lib, D.day(2026, 11, 1), D.day(2026, 11, 30));
+  const short = gaps.filter(g => g.kind === 'short');
+  assert.equal(short.length, 1);
+  assert.equal(short[0].label, 'Everyday Checking ••214');
+  assert.equal(Math.abs(short[0].cents), 975);
+  assert.equal(MC.findGaps(await load(FILES), D.day(2026, 11, 1), D.day(2026, 11, 30)).filter(g => g.kind === 'short').length, 0, 'clean files: no gap');
+});
+
+test('days a statement does not cover are named: the card ends Nov 17', async () => {
+  const lib = await load(FILES);
+  const days = MC.findGaps(lib, D.day(2026, 11, 1), D.day(2026, 11, 30)).filter(g => g.kind === 'days');
+  assert.deepEqual(days.map(g => [g.label, D.iso(g.from), D.iso(g.to)]), [['Chase Freedom ••6060', '2026-11-18', '2026-11-30']]);
+});
+
+test('search by the name, by the bank\'s own words, and by amount', async () => {
+  const lib = await load(FILES);
+  const ids = q => MC.findTxns(lib, { q }).map(t => D.iso(t.posted));
+  assert.deepEqual(ids('pixelpass'), ['2026-08-20', '2026-11-20']);
+  assert.deepEqual(ids('30.58'), ['2026-08-20', '2026-11-20']);
+  assert.deepEqual(ids('$30.58'), ['2026-08-20', '2026-11-20']);
+  assert.deepEqual(ids('klemm'), ['2026-11-07']);
+  assert.deepEqual(ids('seattle'), ['2026-11-07'], 'the second line of the bank\'s words');
+  assert.deepEqual(ids('47.18'), ['2026-11-07']);
+  assert.deepEqual(ids('1,350'), ['2026-08-01', '2026-09-01', '2026-10-01', '2026-11-01']);
+  assert.deepEqual(ids('nothing like this'), []);
+  const nov = MC.findTxns(lib, { q: 'pixelpass', from: D.day(2026, 11, 1), to: D.day(2026, 11, 30) });
+  assert.equal(nov.length, 1);
+});
+
+test('every kind of row is findable, and each says where it counts in the report', async () => {
+  const lib = await load(FILES);
+  const all = MC.allTxns(lib), where = MC.countedAs(lib, all);
+  assert.equal(Object.keys(where).length, all.length, 'every row counts somewhere');
+  const kinds = new Set(Object.values(where).map(w => w.k));
+  for (const k of ['income', 'everyday', 'fees', 'moved', 'cardBuy', 'cardCredit', 'cardPay', 'maybeBill']) assert.ok(kinds.has(k), k);
+  const refund = all.find(t => /REFUND/.test(t.description));
+  assert.equal(where[refund.id].label, 'Money in');
+});
+
+test('the card payment: both entries are findable and linked, and it is not counted as spending', async () => {
+  const lib = await load(FILES);
+  const pay = MC.findTxns(lib, { q: '210.00' });
+  assert.deepEqual(pay.map(t => t.head || t.description), ['Electronic Withdrawal CHASE CREDIT CRD - EPAY', 'Payment Thank You-Mobile']);
+  const pair = MC.transferPairs(lib).confirmed.find(p => p.out.id === pay[0].id);
+  assert.equal(pair.in.id, pay[1].id);
+  const nov = MC.monthOverview(lib, D.day(2026, 11, 1));
+  assert.equal(nov.groups.cardBuy.cents, 12500, 'the card purchase counts');
+  assert.ok(!nov.groups.everyday.rows.some(t => t.id === pay[0].id) && !nov.groups.debt.rows.some(t => t.id === pay[0].id), 'the payment does not count again');
+});
