@@ -805,3 +805,26 @@ test('two of your accounts end in the same four digits: ask which one first, the
   const one = await threeTransfers(); one.accounts.push({ id: 'h', name: 'House Fund', type: 'savings', last4: '7702' });
   assert.ok(!ownQs(one).some(x => x.digits.endsWith('7702')));
 });
+
+test('the $452.94 card payment in the December comparison: bank only, then Chase added in either order', async () => {
+  const B = [WALK, NEXT], build = async order => { const lib = MC.newLibrary(); for (const f of order) (await readAll(f)).forEach(s => MC.addStatement(lib, s)); return lib; };
+  const look = lib => { const t = MC.allTxns(lib).find(x => x.amount === -45294), r = MC.compareSpending(lib, d(12, 1));
+    return { t, r, line: r.lines.find(l => l.rowsA.some(x => x.id === t.id)), nov: MC.monthOverview(lib, d(11, 1)) }; };
+  // Bank only: the payment is a Debt payment, counted as spending, and the screen says why.
+  const a = look(await build(B));
+  assert.equal(a.t.description, 'Electronic Withdrawal CHASE CREDIT CRD - EPAY'); assert.equal(D.iso(a.t.posted), '2026-11-08');
+  assert.equal(a.line.k, 'debt'); assert.equal(a.line.spend, true);
+  assert.equal(a.r.spentA, 245805); assert.equal(a.r.headline, 'Spending was $1,063.95 lower in the first 10 days of December.');
+  assert.equal(a.r.cause, 'A $452.94 Chase card payment posted on Nov 8. No Chase card payment appears Dec 1 – Dec 10. Everything else in debt payments fell by $310.00.');
+  assert.match(a.r.note, /count as spending under Debt payments while that card's statement is missing/);
+  // Chase added, in either order: the payment is matched to the card, excluded as Paid to my cards, and the screen says so.
+  for (const order of [[...B, CHASE], [CHASE, ...B]]) {
+    const b = look(await build(order));
+    assert.equal(MC.moveStatus(await build(order))[b.t.id].how, 'matched');
+    assert.equal(b.line.k, 'cardRepay'); assert.equal(b.line.spend, false);
+    assert.equal(b.r.spentA, a.r.spentA - 45294, 'spending drops by exactly the payment');
+    assert.equal(b.r.headline, 'Spending was $611.01 lower in the first 10 days of December.');
+    assert.equal(b.r.note, '$452.94 paid to your Chase Freedom ••4321 is not counted as spending. It paid for purchases on the card. Chase is left out of this comparison, so those purchases are not counted either.');
+    assert.deepEqual([b.nov.withdrawn, b.r.withdrawnA, b.r.withdrawnB], [a.nov.withdrawn, a.r.withdrawnA, a.r.withdrawnB], 'bank withdrawals never change');
+  }
+});

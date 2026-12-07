@@ -503,6 +503,7 @@ views.spend = () => {
   <p class="cov">${esc(sp(r.curSpan))} vs ${esc(sp(r.prevSpan))}</p>
   <p class="muted small">${esc(r.text)}</p>
   <div class="obs"><div><p class="serif">${esc(r.headline)}</p>${r.wait ? `<p class="small"><b>${esc(r.wait)}</b></p>` : ''}
+    ${r.note ? `<p class="small">${esc(r.note)}</p>` : ''}
     ${r.cause ? `<p>${esc(r.cause)}</p><p>${r.evidence ? `<button class="link" data-act="tx" data-id="${esc(r.evidence.id)}">View statement entry</button> · ` : ''}<button class="link" data-act="detail" data-v="sc:${r.lead.k}">See every ${esc(r.lead.title.toLowerCase())} entry</button></p>` : ''}</div></div>
   ${wait ? `<p><button data-act="startReview" data-month="${r.waitMonth ?? ''}">${r.waitMonth != null ? `Review ${monthWord(r.waitMonth)} payments` : 'Review payments'}</button></p>` : ''}
   <div class="tablewrap"><table class="cmpm spendcmp"><thead><tr><th>Spending</th><th>${esc(sp(r.prevSpan))}</th><th>${esc(sp(r.curSpan))}</th><th>Change</th></tr></thead>

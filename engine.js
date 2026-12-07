@@ -1113,7 +1113,7 @@ function monthOverview(lib, month, account = null) {
  * credits and withdrawals waiting for an answer are shown apart, so nothing is counted twice.
  */
 const SPEND_LINES = [['everyday', 'Everyday purchases'], ['bills', 'Bills'], ['cash', 'Cash withdrawals'], ['cardBuy', 'Card purchases'], ['fees', 'Bank fees'], ['debt', 'Debt payments']];
-const OTHER_LINES = [['waiting', 'Waiting for your answer'], ['sentOut', 'Sent to other people'], ['moved', 'Moved between my accounts'], ['cardCredit', 'Card credits and refunds']];
+const OTHER_LINES = [['waiting', 'Waiting for your answer'], ['cardRepay', 'Paid to my cards'], ['sentOut', 'Sent to other people'], ['moved', 'Moved between my accounts'], ['cardCredit', 'Card credits and refunds']];
 function compareSpending(lib, month, account = null, prevMonth = null) {
   const m0 = D.monthStart(month), p0 = prevMonth == null ? D.monthStart(m0 - 1) : D.monthStart(prevMonth);
   const lenM = D.monthEnd(m0) - m0 + 1, lenP = D.monthEnd(p0) - p0 + 1;
@@ -1154,12 +1154,18 @@ function compareSpending(lib, month, account = null, prevMonth = null) {
   const inSpan = (t, r) => t.posted >= r[0] && t.posted <= r[1] && keys.has(ko[t.statementId]);
   const all = allTxns(lib), A = all.filter(t => inSpan(t, prevSpan)), B = all.filter(t => inSpan(t, curSpan));
   // With one account chosen, a move to another of your accounts still left it; with all, its other side is in here too.
-  const lineOf = t => { const g = group(c, t); return g === 'pending' ? (t.amount < 0 ? 'waiting' : null) : g === 'moved' ? (t.amount < 0 ? 'moved' : null) : g; };
+  // A payment to one of your cards is not spending: the card's own purchases are. It gets its own excluded line.
+  const ms = moveStatus(lib), cardSt = new Set(lib.statements.filter(x => x.accountType === 'card').map(x => x.id));
+  const toCard = t => (ms[t.id]?.other && cardSt.has(ms[t.id].other.statementId)) || accountList(lib).some(a => a.type === 'card' && a.ref === (ms[t.id]?.to));
+  const lineOf = t => { const g = group(c, t); return g === 'pending' ? (t.amount < 0 ? 'waiting' : null) : g === 'moved' ? (t.amount < 0 ? (toCard(t) ? 'cardRepay' : 'moved') : null) : g; };
+  // "Chase card payment", not the bank's "Chase Credit CRD".
+  const isCardPay = t => t.amount < 0 && sureDebt(merchant(t.description)) && !/LOAN|MORTGAGE/.test((t.head || t.description).toUpperCase());
+  const nameOf2 = t => isCardPay(t) && payeeWords(displayName(t.head || t.description).name).length ? `${titled(payeeWords(displayName(t.head || t.description).name)[0])} card payment` : displayName(t.head || t.description).name;
   const sum = rows => rows.reduce((n, t) => n + Math.abs(t.amount), 0);
   const lines = [...SPEND_LINES, ...OTHER_LINES].map(([k, title]) => {
     const ra = A.filter(t => lineOf(t) === k), rb = B.filter(t => lineOf(t) === k), a = sum(ra), b = sum(rb);
     const by = new Map();
-    for (const [rows, side] of [[ra, 'a'], [rb, 'b']]) for (const t of rows) { const n = displayName(t.head || t.description).name; if (!by.has(n)) by.set(n, { name: n, a: 0, b: 0, rows: [] }); const e = by.get(n); e[side] += Math.abs(t.amount); e.rows.push(t); }
+    for (const [rows, side] of [[ra, 'a'], [rb, 'b']]) for (const t of rows) { const n = nameOf2(t); if (!by.has(n)) by.set(n, { name: n, a: 0, b: 0, rows: [] }); const e = by.get(n); e[side] += Math.abs(t.amount); e.rows.push(t); }
     const merchants = [...by.values()].map(e => ({ ...e, diff: e.b - e.a, rows: e.rows.sort((x, y) => x.posted - y.posted) })).sort((x, y) => Math.abs(y.diff) - Math.abs(x.diff) || (x.name < y.name ? -1 : 1));
     return { k, title, spend: SPEND_LINES.some(l => l[0] === k), a, b, diff: b - a, rowsA: ra, rowsB: rb, merchants };
   }).filter(l => l.a || l.b);
@@ -1177,13 +1183,20 @@ function compareSpending(lib, month, account = null, prevMonth = null) {
   let cause = null, evidence = null;
   if (top) {
     const ra = top.rows.filter(t => t.posted <= prevSpan[1]), rb = top.rows.filter(t => t.posted >= curSpan[0]), noun = NOUN[lead.k] || 'payment';
-    const one = r => `A ${M.dollars(-r.amount)} ${top.name} ${noun} posted on ${D.short(r.posted)}.`;
+    const named = /card payment$/.test(top.name), one = r => named ? `A ${M.dollars(-r.amount)} ${top.name} posted on ${D.short(r.posted)}.` : `A ${M.dollars(-r.amount)} ${top.name} ${noun} posted on ${D.short(r.posted)}.`;
     const rest = lead.diff - top.diff, part = rest ? ` Everything else in ${lead.title.toLowerCase()} ${rest > 0 ? 'rose' : 'fell'} by ${M.dollars(Math.abs(rest))}.` : '';
-    cause = ra.length === 1 && !rb.length ? `${one(ra[0])} No matching ${noun} appears ${sp(curSpan)}.${part}`
+    cause = ra.length === 1 && !rb.length ? `${one(ra[0])} No ${named ? top.name : `matching ${noun}`} appears ${sp(curSpan)}.${part}`
       : rb.length === 1 && !ra.length ? `${one(rb[0])} None appears ${sp(prevSpan)}.${part}`
       : ra.length <= 3 && rb.length <= 3 ? `${lead.k === 'cash' ? `ATM cash at ${top.name}` : top.name}: ${ra.length ? onDays(ra) : 'nothing'} in ${prevName}, ${rb.length ? onDays(rb) : 'nothing'} in ${curName}.${part}`
       : `${lead.title} ${lead.diff > 0 ? 'rose' : 'fell'} by ${M.dollars(Math.abs(lead.diff))}, most of it ${top.name}.`;
     evidence = [...ra, ...rb].sort((x, y) => x.amount - y.amount)[0];
+  }
+  const notes = [], debtCard = [...A, ...B].filter(t => lineOf(t) === 'debt' && isCardPay(t)), repay = lines.find(l => l.k === 'cardRepay');
+  if (debtCard.length) notes.push(`Card payments count as spending under Debt payments while that card's statement is missing. Add the card's statement and its purchases count instead.`);
+  if (repay) {
+    const t = [...repay.rowsA, ...repay.rowsB][0], card = ms[t.id]?.other ? lib.statements.find(x => x.id === ms[t.id].other.statementId) : null;
+    const label = card ? accountLabel(card) : accountName(lib, ms[t.id]?.to), inside = card && keys.has(card.accountKey);
+    notes.push(`${M.dollars(repay.a + repay.b)} paid to your ${label} is not counted as spending. It paid for purchases on the card. ${inside ? 'Those purchases count under Card purchases.' : `${card ? card.bank : 'That card'} is left out of this comparison, so those purchases are not counted either.`}`);
   }
   const waitA = waiting?.a || 0, waitB = waiting?.b || 0;
   const wait = !waiting ? null : waitA && waitB ? `${prevName} has ${M.dollars(waitA)} and ${curName} has ${M.dollars(waitB)} to review. Your comparison may change.`
@@ -1191,7 +1204,7 @@ function compareSpending(lib, month, account = null, prevMonth = null) {
   const waitMonth = !waiting ? null : waitA && waitB ? null : waitA ? p0 : m0;
   lines.sort((x, y) => (y.spend - x.spend) || Math.abs(y.diff) - Math.abs(x.diff));
   return { ok: true, month: m0, prevMonth: p0, curSpan, prevSpan, days: w[1] - w[0] + 1, included: inc.map(a => a.key), excluded: out,
-    text: `Comparing ${who}.${outWords.length ? ' ' + outWords.join(' ') : ''}`, lines, spentA, spentB, diff: d, lead, headline, cause, evidence, wait, waitMonth,
+    text: `Comparing ${who}.${outWords.length ? ' ' + outWords.join(' ') : ''}`, lines, spentA, spentB, diff: d, lead, headline, cause, evidence, wait, waitMonth, note: notes.join(' ') || null,
     withdrawnA: A.filter(t => t.amount < 0 && !c.card.has(t.statementId)).reduce((n, t) => n - t.amount, 0), withdrawnB: B.filter(t => t.amount < 0 && !c.card.has(t.statementId)).reduce((n, t) => n - t.amount, 0) };
 }
 
