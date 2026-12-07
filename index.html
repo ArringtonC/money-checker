@@ -469,12 +469,15 @@ mark{background:#f6df8f;color:inherit;border-radius:3px;padding:0 1px}
 .sheet .bankline{transition:background .2s ease}
 /* Pass 3 judge */
 .recdetail .cat.need{color:inherit;font-weight:400}.recdetail .cat.need::before{background:var(--sage)}
-@media (max-width:520px){.tx.fx .to{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}}
 @media (max-height:500px) and (min-width:600px){
   .findh{font-size:24px;margin:0 0 4px}
   .findbar{grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);align-items:center}
   .link.back{min-height:32px}
 }
+/* Pass 3 re-judge */
+@media (max-height:500px){.sheet{width:100vw;border-left:none}body.has-sheet main{margin-right:auto}}
+h1.findh{font-size:28px}
+@media (max-height:500px) and (min-width:600px){h1.findh{font-size:22px;margin:0 0 2px}}
 </style>
 </head>
 <body>
@@ -497,6 +500,6 @@ mark{background:#f6df8f;color:inherit;border-radius:3px;padding:0 1px}
 <script src="vendor/pdf.worker.min.js"></script>
 <script src="engine.js?v=26"></script>
 <script src="samples.js?v=21"></script>
-<script src="app.js?v=29"></script>
+<script src="app.js?v=30"></script>
 </body>
 </html>
