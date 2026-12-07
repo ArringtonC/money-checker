@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
 const MC = require('../engine.js');
-const { D } = MC;
+const { D, M } = MC;
 
 const pdfjs = (() => { // pdf.js prints canvas warnings in Node; reading text does not need canvas.
   const warn = console.warn, log = console.log; console.warn = console.log = () => {};
@@ -520,14 +520,19 @@ test('AT&T: "Was this your AT&T bill?" moves $95.98 from Unclassified to Bills, 
 });
 
 test('a confirmed account is remembered across months, and each deposit is still checked on its own', async () => {
-  const lib = await walkLib(), oct = MC.openQuestions(lib).find(q => q.type === 'own' && q.t.posted < d(11, 1));
-  assert.equal(oct.title, '$200.00 went to an account ending 7702. Is it yours?');
+  const lib = await walkLib(), q = MC.openQuestions(lib).find(x => x.type === 'own');
+  assert.equal(q.title, '2 transfers went to an account ending 7702. Are they yours?', 'one question for the number, not one per transfer');
+  assert.deepEqual(q.items.map(i => `${D.iso(i.t.posted)} ${i.t.amount}`), ['2026-10-26 -20000', '2026-11-09 -5000']);
+  // The October one alone answers "yes": the November one stays open, then is remembered once the number is known.
+  const [oct, nov] = q.rows;
   lib.accounts.push({ id: 'h', name: 'House Fund', type: 'savings', last4: '7702' });
-  MC.linkRows(lib, [oct.t.id], 'id:h', null); lib.ownRefs['7702'] = 'id:h'; // the "Yes, it is mine" answer
-  const nov = MC.allTxns(lib).find(t => /7702/.test(t.description) && t.posted >= d(11, 1));
-  assert.ok(!MC.openQuestions(lib).some(q => q.type === 'own'), 'November is not asked again');
+  MC.answerOwn(lib, q.rows.map(t => t.id), [oct.id], 'id:h');
+  assert.deepEqual(MC.openQuestions(lib).filter(x => x.type === 'own').map(x => x.title), ['$50.00 went to an account ending 7702. Is it yours?'], 'the unticked transfer stays open on its own');
+  MC.answerOwn(lib, [nov.id], [nov.id], 'id:h');
+  delete lib.links[nov.id]; delete lib.ownNot[nov.id]; // as if only the number were known: a later row is remembered, not confirmed
+  assert.ok(!MC.openQuestions(lib).some(x => x.type === 'own'), 'November is not asked again');
   const ms = MC.moveStatus(lib);
-  assert.equal(ms[oct.t.id].how, 'confirmed');
+  assert.equal(ms[oct.id].how, 'confirmed');
   assert.equal(ms[nov.id].how, 'remembered', 'known destination, but its deposit was never seen');
   assert.equal(MC.group(MC.classifier(lib), nov), 'moved');
   const auto = MC.transferPairs(lib).confirmed.find(p => p.how === 'auto');
@@ -563,9 +568,9 @@ test('Chase: naming the card for one payment links only that one; the other is a
 test('next statement: a confirmed account and a known card are reused; a transfer two accounts could have received asks once', async () => {
   const lib = await walkLib();
   const oct = d(10, 1), was = MC.monthOverview(lib, oct);
-  const own = MC.openQuestions(lib).find(q => q.type === 'own' && q.t.posted < d(11, 1));
+  const own = MC.openQuestions(lib).find(q => q.type === 'own');
   lib.accounts.push({ id: 'h', name: 'House Fund', type: 'savings', last4: '7702' });
-  MC.linkRows(lib, [own.t.id], 'id:h', null); lib.ownRefs['7702'] = 'id:h';
+  MC.answerOwn(lib, own.rows.map(t => t.id), own.rows.map(t => t.id), 'id:h'); // one answer for both transfers
   const now = MC.monthOverview(lib, oct);
   assert.equal(now.withdrawn, was.withdrawn, 'identifying the account never changes Total withdrawn');
   assert.equal(was.groups.unknownOut.cents - now.groups.unknownOut.cents, 20000, 'it leaves Destination unknown');
@@ -713,4 +718,59 @@ test('ATM cash is its own line, counted once, and the comparison names the entri
   assert.equal(r.headline, 'Spending was $440.00 lower in the first 30 days of November.');
   assert.equal(r.lead.title, 'Cash withdrawals');
   assert.equal(r.cause, 'ATM cash at Test Bank: $500.00 on Oct 4 in October, $40.00 on Nov 6 in November.');
+});
+
+// ---------- One question per account number ----------
+const NEXT = 'sample-walkthrough-2026-12-10.pdf';
+const ownQs = lib => MC.openQuestions(lib).filter(q => q.type === 'own');
+const totalsOf = lib => MC.monthsCovered(lib).map(m => { const o = MC.monthOverview(lib, m); return [D.iso(m), o.withdrawn, o.received]; });
+async function threeTransfers() { const lib = MC.newLibrary(); for (const f of [WALK, NEXT]) (await readAll(f)).forEach(s => MC.addStatement(lib, s)); return lib; }
+
+test('one account number, one question: the three ••7702 transfers are listed with their dates and amounts', async () => {
+  const lib = await threeTransfers(), q = ownQs(lib).filter(x => x.digits.endsWith('7702'));
+  assert.equal(q.length, 1);
+  assert.equal(q[0].title, '3 transfers went to an account ending 7702. Are they yours?');
+  assert.deepEqual(q[0].items.map(i => `${D.short(i.t.posted)} ${M.dollars(-i.t.amount)} ${i.acct}`),
+    ['Oct 26 $200.00 Everyday Checking ••214', 'Nov 9 $50.00 Everyday Checking ••214', 'Nov 16 $75.00 Everyday Checking ••214']);
+  assert.equal(q[0].sub, '$325.00 in all · Oct 26 – Nov 16');
+  assert.equal(q[0].short, '3 transfers to ••7702 · $325.00 · your account or someone else?');
+});
+
+test('one answer covers every ticked transfer; totals never move; "Not this one" reopens exactly one; a remembered "no" works the same', async () => {
+  const lib = await threeTransfers(), q = ownQs(lib).find(x => x.digits.endsWith('7702')), ids = q.rows.map(t => t.id), before = totalsOf(lib);
+  lib.accounts.push({ id: 'h', name: 'House Fund', type: 'savings', last4: null });
+  MC.answerOwn(lib, ids, ids, 'id:h');
+  assert.deepEqual(ids.map(id => lib.links[id]?.account), ['id:h', 'id:h', 'id:h'], 'all three linked');
+  assert.equal(ownQs(lib).length, 0, 'no ••7702 question left');
+  assert.deepEqual(totalsOf(lib), before, 'withdrawn and money in are unchanged in every month');
+  const ms = MC.moveStatus(lib);
+  assert.deepEqual(ids.map(id => ms[id].how), ['confirmed', 'confirmed', 'confirmed'], 'each still checked on its own: no deposit was seen');
+  // Not this one: the Nov 9 transfer reopens; the other two keep their answer.
+  MC.reopenOwn(lib, ids[1]);
+  assert.deepEqual(ownQs(lib).map(x => x.rows.map(t => t.id)), [[ids[1]]]);
+  assert.equal(lib.links[ids[0]].account, 'id:h'); assert.equal(lib.links[ids[2]].account, 'id:h');
+  assert.deepEqual(totalsOf(lib), before);
+  // Someone else's, for the reopened one: it stays answered, and the number's earlier answer is replaced for later rows.
+  MC.answerOwn(lib, [ids[1]], [ids[1]], null);
+  assert.equal(ownQs(lib).length, 0); assert.equal(lib.linkSkip[ids[1]], 'no'); assert.equal(MC.moveStatus(lib)[ids[1]], undefined);
+  assert.deepEqual(totalsOf(lib), before);
+  assert.throws(() => MC.answerOwn(lib, ids, [], 'id:h'), /Tick at least one/);
+  assert.throws(() => MC.answerOwn(lib, [ids[0]], [ids[1]], 'id:h'), /Tick at least one/);
+});
+
+test('untick before answering: that transfer stays open, the rest are linked, and a "no" covers a group too', async () => {
+  const lib = await threeTransfers(), q = ownQs(lib).find(x => x.digits.endsWith('7702')), ids = q.rows.map(t => t.id), before = totalsOf(lib);
+  MC.answerOwn(lib, ids, [ids[0], ids[2]], null);
+  assert.deepEqual(ids.map(id => lib.linkSkip[id] || 'open'), ['no', 'open', 'no']);
+  assert.deepEqual(ownQs(lib).map(x => x.rows.map(t => t.id)), [[ids[1]]], 'only the unticked one is asked');
+  assert.deepEqual(totalsOf(lib), before);
+  // A later statement's transfer to the same number is not asked: the "no" is remembered.
+  const s = lib.statements.find(x => x.accountKey === '214');
+  s.rows.push({ id: 'late7702', posted: d(12, 5), description: 'Withdrawal Internet Transfer TO : XXXX7702', amount: -1500, flags: [], page: 1, rect: null });
+  assert.ok(!ownQs(lib).some(x => x.rows.some(t => t.id === 'late7702')));
+});
+
+test('control: a statement with every account number answered or matched asks no account question', async () => {
+  const lib = MC.newLibrary(); (await readAll('sample-bank-checking-2026-11-03.pdf')).forEach(s => MC.addStatement(lib, s));
+  assert.equal(ownQs(lib).length, 0);
 });

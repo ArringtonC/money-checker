@@ -383,9 +383,9 @@ function ownOpen(lib, tp) {
   const keys = (lib.accounts || []).map(a => a.last4).filter(Boolean); // an imported account's number with no matching row on its statement still waits
   const out = new Set(), card = cardIds(lib);
   for (const t of allTxns(lib)) {
-    if (done.has(t.id) || card.has(t.statementId) || lib.links?.[t.id] || lib.linkSkip?.[t.id] === 'no' || lib.kinds?.[t.id] || rememberedOwn(lib, t)) continue;
+    if (done.has(t.id) || card.has(t.statementId) || lib.links?.[t.id] || saidNotOwn(lib, t) || lib.kinds?.[t.id] || rememberedOwn(lib, t)) continue;
     const d = refs((t.head || t.description).toUpperCase())[0];
-    if (d && !keys.some(k => d.endsWith(k))) out.add(t.id);
+    if (d && (lib.ownNot?.[t.id] || !keys.some(k => d.endsWith(k)))) out.add(t.id);
   }
   return out;
 }
@@ -663,9 +663,38 @@ const investRef = (lib, t) => { const k = t.amount < 0 && investKey(t); return k
 const isOwnRef = (lib, ref) => !!ref && (ref.startsWith('imp:') || ['savings', 'checking', 'investment'].includes((lib.accounts || []).find(a => 'id:' + a.id === ref)?.type));
 /** The account a row's printed digits point at, when you said earlier that number is yours. */
 function rememberedOwn(lib, t) {
+  if (lib.ownNot?.[t.id]) return null; // "Not this one": this row is asked again, whatever the number's answer
   const d = refs((t.head || t.description).toUpperCase())[0]; if (!d) return null;
   const k = Object.keys(lib.ownRefs || {}).find(x => d.endsWith(x));
   return k ? lib.ownRefs[k] : null;
+}
+/** The last 4 digits a row's description points at ("TO : XXXX7702" → "7702"), or null. */
+const numberOf = t => { const d = refs((t.head || t.description).toUpperCase())[0]; return d ? d.slice(-4) : null; };
+/** You said this row, or this account number, is someone else's. A row you reopened with "Not this one" is asked again. */
+const saidNotOwn = (lib, t) => lib.linkSkip?.[t.id] === 'no' || (!lib.ownNot?.[t.id] && !lib.links?.[t.id] && !!numberOf(t) && !!lib.notOwnRefs?.[numberOf(t)]);
+/**
+ * Answer one account-number question. `ids` are the transfers you ticked; `all` is every transfer the question listed.
+ * ref = your account: the ticked ones link to it and the number is remembered. ref = null: they went to someone else.
+ * Unticked ones stay open. Totals never change: this only says which part an amount belongs to.
+ */
+function answerOwn(lib, all, ids, ref) {
+  const tick = new Set(ids), rows = allTxns(lib).filter(t => all.includes(t.id));
+  if (!tick.size || [...tick].some(id => !all.includes(id))) throw new Error('Tick at least one transfer from this question.');
+  const k = numberOf(rows[0]);
+  lib.ownNot ||= {}; lib.ownRefs ||= {}; lib.notOwnRefs ||= {};
+  for (const id of all) {
+    if (!tick.has(id)) { lib.ownNot[id] = true; continue; } // left out: asked again on its own
+    delete lib.ownNot[id];
+    if (ref) { lib.links[id] = { account: ref }; delete lib.linkSkip[id]; } else { delete lib.links[id]; lib.linkSkip[id] = 'no'; }
+  }
+  if (k) { if (ref) { lib.ownRefs[k] = ref; delete lib.notOwnRefs[k]; } else { lib.notOwnRefs[k] = true; delete lib.ownRefs[k]; } }
+}
+/** "Not this one": reopen one transfer you answered (or that was remembered). Every other row keeps its answer. */
+function reopenOwn(lib, id) {
+  const t = allTxns(lib).find(x => x.id === id);
+  if (!t || !numberOf(t)) throw new Error('That transfer does not name an account number.');
+  delete lib.links[id]; if (lib.linkSkip[id] === 'no') delete lib.linkSkip[id];
+  (lib.ownNot ||= {})[id] = true;
 }
 /**
  * Every row that is money moving between your own accounts, and how we know:
@@ -677,7 +706,7 @@ function moveStatus(lib, tp = transferPairs(lib)) {
   for (const p of tp.confirmed) { out[p.out.id] = { how: 'matched', other: p.in, by: p.how }; out[p.in.id] = { how: 'matched', other: p.out, by: p.how }; }
   const open = new Set(tp.suggested.flatMap(x => [x.out.id, ...x.options.map(o => o.id)]));
   for (const t of allTxns(lib)) {
-    if (out[t.id] || open.has(t.id) || lib.kinds?.[t.id] || lib.linkSkip?.[t.id] === 'no') continue;
+    if (out[t.id] || open.has(t.id) || lib.kinds?.[t.id] || saidNotOwn(lib, t)) continue;
     const l = lib.links?.[t.id];
     if (l) { if (isOwnRef(lib, l.account)) out[t.id] = { how: 'confirmed', to: l.account }; continue; }
     const r = rememberedOwn(lib, t) || investRef(lib, t);
@@ -719,13 +748,13 @@ function linkQuestions(lib) {
   const paired = new Set(tp.confirmed.flatMap(p => [p.out.id, p.in.id]));
   const card = cardIds(lib);
   for (const t of allTxns(lib)) {
-    if (paired.has(t.id) || maybePair.has(t.id) || card.has(t.statementId) || lib.linkSkip?.[t.id] === 'no') continue;
+    if (paired.has(t.id) || maybePair.has(t.id) || card.has(t.statementId) || saidNotOwn(lib, t)) continue;
     const words = (t.head || t.description).toUpperCase(), k = kind(c, t), digits = refs(words)[0] || null;
     const dir = t.amount < 0 && (k === 'debt' || k === 'transfer' || digits) ? 'out' : t.amount > 0 && (TRANSFERISH.test(words) || digits) ? 'in' : null;
     if (!dir) continue;
     const group = displayName(t.head || t.description).name;
     // A remembered answer for this kind of row, or an account whose last digits the bank printed.
-    const byDigits = digits && accts.find(a => !a.imported && a.last4 && digits.endsWith(a.last4));
+    const byDigits = digits && !lib.ownNot?.[t.id] && accts.find(a => !a.imported && a.last4 && digits.endsWith(a.last4)); // a reopened row is asked again
     // Two of your cards or loans from the same issuer ("Capital One …") both fit: ask which one instead of guessing.
     const issuer = accts.filter(a => (a.type === 'card' || a.type === 'loan') && issuerOf(a).length && issuerOf(a).every(w => words.includes(w)));
     const twoFit = !byDigits && issuer.length >= 2;
@@ -839,10 +868,11 @@ function openQuestions(lib, month = null) {
       title: rows.length === 1 ? `Did this payment go to your ${name}?` : `Which of these payments went to your ${name}?`,
       sub: rows.length === 1 ? `The bank calls it a ${issuerOf(card).map(titled).join(' ')} card payment.` : `The bank calls each one a ${issuerOf(card).map(titled).join(' ')} card payment. Tick the ones you know.` });
   }
+  const own = new Map(); // account number → its open transfers, asked as one question below
   for (const q of lq) {
     if (q.link || !inM(q.t) || grouped.has(q.t.id)) continue;
     const t = q.t, words = (t.head || t.description).toUpperCase(), name = q.group, dir = q.dir;
-    const known = q.digits && accountList(lib).some(a => a.last4 && q.digits.endsWith(a.last4));
+    const known = q.digits && !lib.ownNot?.[t.id] && accountList(lib).some(a => a.last4 && q.digits.endsWith(a.last4));
     const match = q.digits ? lib.statements.find(s => q.digits.endsWith(s.accountKey) && s.accountKey !== keyOf(lib)[q.t.statementId]) : null;
     const type = q.kind === 'debt' ? (/LOAN|MORTGAGE/.test(words) ? 'loan' : 'card') : q.digits && !known ? 'own' : 'which';
     const where = `${D.short(t.posted)} · ${dir === 'out' ? 'from' : 'into'} ${acct(t)}`;
@@ -863,8 +893,22 @@ function openQuestions(lib, month = null) {
     const ask = type === 'card' ? (have ? 'Which card?' : 'Is it your card?') : type === 'loan' ? (have ? 'Which loan?' : 'Is it your loan?') : type === 'own' ? 'Is it yours?' : 'Where did it go?';
     const kindWord = type === 'card' ? 'card payment' : type === 'loan' ? 'loan payment' : type === 'own' ? 'transfer to check' : 'transfer';
     const short = type === 'own' ? `${money(t)} ${dir === 'out' ? 'to' : 'from'} ••${q.digits.slice(-4)} on ${D.short(t.posted)} · your account or someone else?` : `${name} · ${dir === 'out' ? 'paid' : 'got'} ${money(t)} on ${D.short(t.posted)} ${dir === 'out' ? 'from' : 'into'} ${acct(t)}`;
+    if (type === 'own') { const k = q.digits.slice(-4); if (!own.has(k)) own.set(k, { k, digits: q.digits, match, items: [] }); own.get(k).items.push({ t, dir, title, sub: where, short }); continue; }
     qs.push({ id: 'link|' + t.id, type, dir, t, short, ask, kindWord, rows: [t], cents: Math.abs(t.amount), rank: 3, group: q.group, digits: q.digits, fits: q.fits, suggestion: q.suggestion, title,
       sub: billish ? `You paid ${money(t)} from ${from} on ${D.short(t.posted)}.` : type === 'card' && (sure || q.fits) ? `${money(t)} · ${D.short(t.posted)} · from ${acct(t)}` : where, issuerName, sure, billish, payee: payee(t), issuer: payeeWords(q.group), match: match ? importedRef(match.accountKey) : null });
+  }
+  // One question per account number. One transfer reads as before; several list every date and amount.
+  for (const g of own.values()) {
+    const items = g.items.sort((a, b) => a.t.posted - b.t.posted), n = items.length, last = items[n - 1];
+    const dirs = new Set(items.map(i => i.dir)), verb = dirs.size > 1 ? 'went to or came from' : dirs.has('out') ? 'went to' : 'came from';
+    const cents = items.reduce((s, i) => s + Math.abs(i.t.amount), 0);
+    const title = n === 1 ? items[0].title : g.match
+      ? `${n} transfers ${verb} an account ending ${g.k}. Your ${accountLabel(g.match)} shows no matching entries. Was it that account?`
+      : `${n} transfers ${verb} an account ending ${g.k}. Are they yours?`;
+    qs.push({ id: 'own|' + g.k, type: 'own', dir: last.dir, t: last.t, rows: items.map(i => i.t), items: items.map(i => ({ t: i.t, dir: i.dir, acct: acct(i.t) })), cents, rank: 3, digits: g.digits,
+      title, sub: n === 1 ? items[0].sub : `${M.dollars(cents)} in all · ${span(items[0].t.posted, last.t.posted)}`, ask: n === 1 ? 'Is it yours?' : 'Are they yours?', kindWord: 'transfer to check',
+      short: n === 1 ? items[0].short : `${n} transfers ${dirs.size > 1 ? 'to and from' : dirs.has('out') ? 'to' : 'from'} ••${g.k} · ${M.dollars(cents)} · your account or someone else?`,
+      match: g.match ? importedRef(g.match.accountKey) : null });
   }
   const skipped = new Set(lib.skipped || []);
   for (const q of qs) q.later = skipped.has(q.id);
@@ -1251,6 +1295,6 @@ const MC = { D, M, FLAG_WORDS, LAYOUT, LAYOUTS, ReadError, linesFromItems, readP
   computedClosing, difference, addStatement, mergeRanges, gaps, coverage, KINDS, KIND_TITLE, merchant, classifier, kind, category,
   suspectedBills, payrollCandidates, buildCycles, containing, dayNumber, totals, categories, rowsInCycle, rowsInMonth, compare,
   monthReport, repeatAcross, transferPairs, moveStatus, rememberedOwn, isOwnRef, payeeWords, payee, titled, displayName, likelyBills, group, isChecked, openQuestions, ACCOUNT_TYPES, accountList, accountName, linkQuestions, linkGroups, linkRows, connections, GROUPS, GROUP_TITLE, monthCoverage, accountStatus, importSummary, monthsCovered, latestMonth,
-  monthOverview, monthObservation, monthPaychecks, compareSpending, investKey, EXPORT_FORMAT, EXPORT_VERSION, fileName, exportFile, validateExport };
+  monthOverview, monthObservation, monthPaychecks, compareSpending, investKey, answerOwn, reopenOwn, numberOf, saidNotOwn, EXPORT_FORMAT, EXPORT_VERSION, fileName, exportFile, validateExport };
 if (typeof module !== 'undefined' && module.exports) module.exports = MC; else root.MC = MC;
 })(this);
