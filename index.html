@@ -505,6 +505,9 @@ h1.findh{font-size:28px}
 @media (max-width:340px){#side nav{flex-wrap:wrap}#side nav button{padding:4px 5px;font-size:12px}}
 @media (max-width:300px){.rsec .spread .rbig{font-size:22px}}
 .recdetail .row{row-gap:12px}
+/* 280px folding phones: recurring rows wrap instead of widening the page */
+.recrow .tn{flex:1;min-width:0}
+@media (max-width:320px){.fmeta .nw{white-space:normal}.recrow{gap:6px}}
 </style>
 </head>
 <body>
