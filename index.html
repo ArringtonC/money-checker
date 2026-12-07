@@ -493,6 +493,14 @@ h1.findh{font-size:28px}
   .monthfoot button,.reportacts button{min-height:44px}
 }
 @media (max-height:420px){h1.findh{display:none}}
+/* Review round 4 */
+@media (min-width:900px){.sheet{width:min(720px,50vw)}body.has-sheet main{margin-right:min(720px,50vw)}}
+.sheet .spread:first-child{flex-wrap:nowrap;align-items:flex-start}
+.rsec .spread{flex-wrap:wrap;gap:4px 12px}
+.recdetail .row{gap:8px 20px}
+@media (max-width:640px),(pointer:coarse){.recconfirm button{min-height:44px}}
+@media (max-width:400px){#side nav button{padding:5px 6px;font-size:13px}}
+.rectoast p{margin:0;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 </style>
 </head>
 <body>
@@ -516,6 +524,6 @@ h1.findh{font-size:28px}
 <script src="vendor/pdf.worker.min.js"></script>
 <script src="engine.js?v=33"></script>
 <script src="samples.js?v=21"></script>
-<script src="app.js?v=33"></script>
+<script src="app.js?v=34"></script>
 </body>
 </html>

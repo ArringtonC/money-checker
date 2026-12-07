@@ -185,7 +185,7 @@ async function drawPdf(s, t, wrapId) {
     }
     const page = await (await pdfDocs.get(key)).getPage(t?.page || 1);
     const dpr = window.devicePixelRatio || 1, base = page.getViewport({ scale: 1 });
-    const boxW = wrap.clientWidth || 500, zoom = U.zoomIn ?? (wrapId === 'sheetPdf' && boxW < 600), cssW = zoom ? Math.round(boxW * 2.2) : boxW; // a narrow sheet opens zoomed on the line
+    const boxW = wrap.clientWidth || 500, zoom = U.zoomIn ?? boxW < 600, cssW = zoom ? Math.round(boxW * 2.2) : boxW; // a narrow box opens zoomed on the line; a wide one fits the page
     const vp = page.getViewport({ scale: cssW / base.width * dpr });
     const cv = document.createElement('canvas'); cv.width = vp.width; cv.height = vp.height; cv.style.width = cssW === boxW ? '100%' : cssW + 'px'; // fit the box exactly unless zoomed
     cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', `PDF page ${t?.page || 1}` + (t ? `, line ${t.description} outlined` : ''));
@@ -687,6 +687,8 @@ function marked(text, q) {
   return String(text).split(new RegExp(`(${words.join('|')})`, 'gi')).map((p, n) => n % 2 ? `<mark>${esc(p)}</mark>` : esc(p)).join(''); // split the raw text, then escape each piece
 }
 let findTimer = null;
+/** The sheet's PDF box is narrow (under 600px) on phones and small windows: the same test the drawing uses. */
+const sheetNarrow = () => ($('#sheetPdf')?.clientWidth || (innerWidth < 760 ? innerWidth : Math.min(720, innerWidth * .5))) < 600;
 /** After the sheet closes, the row that opened it has the focus again, so the keyboard keeps its place. */
 const refocus = () => { const id = U.txFrom; U.txFrom = null; if (id) [...document.querySelectorAll('[data-act=tx]')].find(b => b.dataset.id === id)?.focus(); };
 const amountHit = (t, q) => MC.searchWords(q).some(w => MC.amountHit(t, w)); // the engine's own words, so the highlight matches the search
@@ -716,13 +718,12 @@ function findBody(f) {
   const bad = [...gaps.filter(g => g.kind === 'short').map(g => `<li>${esc(g.label)}, ${span(g.from, g.to)}: the lines I read differ from the PDF's balance by ${M.dollars(Math.abs(g.cents))}, so a line may be missing. <button class="link" data-act="rows" data-id="${esc(g.statementId)}">Check the statement</button></li>`),
     ...(wait.length ? [`<li>${wait.map(w => `“${esc(w.name)}”`).join(', ')} did not import, so ${wait.length === 1 ? 'its' : 'their'} transactions are not here. <button class="link" data-act="view" data-v="files">See ${wait.length === 1 ? 'it' : 'them'}</button></li>`] : [])];
   const quiet = gaps.filter(g => g.kind === 'days').map(g => `${esc(g.label)}: no statement for ${span(g.from, g.to)} yet`);
-  const gapBox = (bad.length ? `<div class="gaps" role="status"><b>Something may be missing</b><ul>${bad.join('')}</ul></div>` : '') + (quiet.length ? `<p class="muted small">${quiet.join(' · ')}.</p>` : '');
-  return `${bad.length ? gapBox : ''}<p class="muted small" role="status" aria-live="polite">${f.q ? `${plural(rows.length, 'match', 'matches')} of ${plural(all, 'transaction')}` : plural(rows.length, 'transaction')} · ${span(from, to)}</p>
-    ${rows.length ? findList(shown, where, f.q) + (rows.length > shown.length ? `<p><button data-act="findMore">Show ${Math.min(200, rows.length - shown.length)} more of ${rows.length - shown.length}</button></p>` : '')
+  return `${bad.length ? `<div class="gaps" role="status"><b>Something may be missing</b><ul>${bad.join('')}</ul></div>` : ''}<p class="muted small" role="status" aria-live="polite">${f.q ? `${plural(rows.length, 'match', 'matches')} of ${plural(all, 'transaction')}` : plural(rows.length, 'transaction')} · ${span(from, to)}</p>
+    ${rows.length ? findList(shown, where, f.q) + (rows.length > shown.length ? `<p><button data-act="findMore">${rows.length - shown.length > 200 ? `Show 200 more of ${rows.length - shown.length}` : `Show ${rows.length - shown.length} more`}</button></p>` : '')
       : `<div class="findempty"><p><b>No transaction matches “${esc(f.q)}” in ${esc(findWhen(f))}${f.acct ? ' for this account' : ''}.</b></p>
         <p class="muted small">Try part of the name, or an amount such as 30.58.</p>
         <div class="row">${f.scope !== 'all' ? '<button data-act="findScope" data-v="all">Search all imported dates</button>' : ''}${f.acct ? '<button data-act="findAllAccts">Search all accounts</button>' : ''}</div></div>`}
-    ${bad.length ? (quiet.length ? `<p class="muted small">${quiet.join(' · ')}.</p>` : '') : gapBox}`;
+    ${quiet.length ? `<p class="muted small">${quiet.join(' · ')}.</p>` : ''}`;
 }
 views.txns = () => {
   if (!lib.statements.length) return emptyStart();
@@ -761,7 +762,9 @@ function recDetail(i) {
     <p><b>Paid in ${yr}: ${M.dollars(py.cents)}</b> <span class="muted small">· ${plural(py.rows.length, 'charge')} found on your statements</span></p>
     ${i.perMonth ? `<p class="small">About ${M.dollars(i.perMonth)} a month at this rate.</p>` : ''}
     ${i.expected && i.status !== 'likely' ? `<p class="small">Expected around ${D.short(i.expected)}${D.year(i.expected) !== yr ? `, ${D.year(i.expected)}` : ''}. <span class="muted">From past charges, not a due date.</span></p>` : ''}
-    ${needsCat(i) ? `<p class="small">On your report it still counts under <b>Needs an answer</b>, until you say whether it is a bill. <button class="link" data-act="view" data-v="month">Answer it on the report</button></p>` : ''}
+    ${needsCat(i) ? (bq => bq ? `<p class="small">On your report it counts under <b>Needs an answer</b>. Is it a bill?</p>
+      <div class="row recconfirm"><button class="pri" data-act="answer" data-q="${esc(bq.id)}" data-v="yes">It is a bill</button><button data-act="answer" data-q="${esc(bq.id)}" data-v="no">Not a bill</button></div>`
+      : `<p class="small">On your report it still counts under <b>Needs an answer</b>. <button class="link" data-act="view" data-v="month">Answer it on the report</button></p>`)(MC.openQuestions(lib).find(q => q.type === 'bill' && q.rows.some(r => i.rows.some(x => x.id === r.id)))) : ''}
     ${i.status === 'likely' ? `<div class="row recconfirm"><button class="pri" data-act="recAnswer" data-k="${esc(i.key)}" data-v="${i.freq}">Yes, ${esc(i.word.toLowerCase())}</button><button data-act="recAnswer" data-k="${esc(i.key)}" data-v="once">No, it does not repeat</button></div>` : ''}
     ${i.perYear && i.status !== 'likely' ? `<p class="small muted">Estimated yearly cost: ${M.dollars(i.perYear)}. An estimate, not a charge.</p>` : ''}
     ${recRows(i.rows)}
@@ -789,7 +792,8 @@ views.recurring = () => {
   if (!lib.statements.length) return emptyStart();
   if (U.month == null) U.month = MC.latestMonth(lib);
   const r = MC.recurringMonth(lib, U.month, U.acct || null), mon = monthWord(U.month);
-  const done = U.recUndo ? `<div class="answered rectoast" role="status"><p><b>${esc(U.recUndo.text)}</b> <button class="link" data-act="recUndo">Undo</button></p></div>` : '';
+  const done = U.answered && !U.recUndo ? `<div class="answered rectoast" role="status"><p><b>${esc(U.answered.text)}</b> ${U.undo ? '<button class="link" data-act="undo">Undo</button>' : ''} <button class="link" data-act="toastClose" aria-label="Close">✕</button></p></div>`
+    : U.recUndo ? `<div class="answered rectoast" role="status"><p><b>${esc(U.recUndo.text)}</b> <button class="link" data-act="recUndo">Undo</button> <button class="link" data-act="toastClose" aria-label="Close">✕</button></p></div>` : '';
   return `<button class="link back" data-act="view" data-v="month">‹ ${esc(D.monthName(U.month))}</button>
   <h1 class="serif">Recurring payments</h1>
   <p class="muted small">Bills and subscriptions that repeat on your statements${U.acct ? `, ${esc(MC.accountLabel(lib.statements.find(s => s.accountKey === U.acct)))} only` : ''}. Each one stays in its own spending line, so nothing counts twice.</p>
@@ -802,11 +806,11 @@ views.recurring = () => {
     ${r.paid.some(x => x.i.status === 'likely') ? '<p class="muted small">“Not confirmed” means I saw a steady gap only twice. It counts here. Open it to confirm.</p>' : ''}</section>
   ${r.expected.some(e => !r.paid.some(x => x.i.key === e.i.key)) ? `<section class="rsec"><h2 class="serif">Expected next</h2><p class="muted small">From past charges. A statement shows no due dates, so these are estimates.</p>
     <ul class="reclist">${r.expected.filter(e => !r.paid.some(x => x.i.key === e.i.key)).map(x => recItem(x.i, x.i.cents, `around ${D.short(x.on)}`, 'next:')).join('')}</ul></section>` : ''}
-  ${r.changed ? `<section class="rsec"><h2 class="serif">What changed</h2>${r.changed.text ? `<p class="serif lead">${esc(r.changed.text)}</p>` : ''}
+  ${r.changed && (r.changed.text || r.changed.reasons.length || (!r.partial.length && r.changed.missing.length)) ? `<section class="rsec"><h2 class="serif">What changed</h2>${r.changed.text ? `<p class="serif lead">${esc(r.changed.text)}</p>` : ''}
     ${r.partial.length ? '' : r.changed.missing.map(t => `<p class="pending small">${esc(t)}</p>`).join('')}
     <ul class="whylist">${r.changed.reasons.map((x, n) => `<li><p>${esc(x.text)} <button class="link small" data-act="recWhy" data-v="${n}" aria-expanded="${U.recWhy === n}">${U.recWhy === n ? 'Hide the charges' : 'See the charges'}</button></p>${U.recWhy === n ? recRows(x.rows) : ''}</li>`).join('')}</ul></section>` : ''}
-  ${r.unsure.length ? `<section class="rsec" id="recask"><h2 class="serif">Not sure yet</h2><p class="muted small">Optional. Your answer only labels these charges. Every one stays in All transactions either way.</p>
-    <ul class="asklist">${r.unsure.map(recAsk).join('')}</ul></section>` : ''}
+  ${r.unsure.some(i => i.status !== 'likely') ? `<section class="rsec" id="recask"><h2 class="serif">Not sure yet</h2><p class="muted small">Optional. These are not counted above. Your answer only labels them, and every one stays in All transactions either way.</p>
+    <ul class="asklist">${r.unsure.filter(i => i.status !== 'likely').map(recAsk).join('')}</ul></section>` : ''}
   ${r.answered.length ? `<details class="rsec more"><summary><h2 class="serif">Your answers</h2></summary><ul class="lines">${r.answered.map(a => `<li class="spread"><span>${esc(a.name)} · ${a.said === 'once' ? 'not recurring' : esc(MC.FREQ_WORD[a.said]?.toLowerCase() || 'timing varies')}</span><button class="link" data-act="recAgain" data-k="${esc(a.key)}">Ask me again</button></li>`).join('')}</ul></details>` : ''}`;
 };
 
@@ -1080,8 +1084,8 @@ function sheet() {
       <form class="row" data-form="linkOne" data-id="${esc(t.id)}"><select name="acct" aria-label="Change account">${accountOptions(link.link.account)}</select><button>Change</button></form></div>` : ''}
     ${!q && MC.numberOf(t) && (link || MC.saidNotOwn(lib, t)) ? `<div class="pairbox">${link ? '' : `<b>You said this went to someone else.</b>`}<p class="small"><button class="link" data-act="reopen" data-id="${esc(t.id)}">Not this one</button> <span class="muted">asks about this transfer again on its own. Your other answers stay.</span></p></div>` : ''}
     ${q ? `<div class="pairbox"><b>${esc(q.title)}</b><button class="link small" data-act="closeTx">Answer it on the page</button></div>` : ''}
-    <div class="pdfwrap tall" id="sheetPdf"><p class="muted small pad">Loading the PDF…</p></div>
-    <button class="link small" data-act="zoom">${(U.zoomIn ?? innerWidth < 640) ? 'Fit the whole page' : 'Zoom in to read'}</button>
+    <div class="pdfwrap tall" id="sheetPdf" tabindex="0" aria-label="PDF page, scrolls"><p class="muted small pad">Loading the PDF…</p></div>
+    ${(U.zoomIn ?? sheetNarrow()) ? '<p class="muted small">Swipe sideways in the page to see the amount.</p>' : ''}<button class="link small" data-act="zoom">${(U.zoomIn ?? sheetNarrow()) ? 'Fit the whole page' : 'Zoom in to read'}</button>
     <div class="spread small"><span class="muted">PDF page ${t.page} · ${period(s)}</span><button class="link" data-act="reviewRow" data-id="${esc(t.id)}" data-s="${esc(s.id)}">Open the whole statement</button></div>
     ${(() => { const w = MC.countedAs(lib, [t])[t.id], tr = /TRANSFER\s+(?:TO|FROM)\s*:\s*X+(\d{4})/i.exec(t.description), q = tr ? `transfer ${tr[1]}` : n.name.toLowerCase();
       const others = MC.findTxns(lib, { q }).filter(x => x.id !== t.id), shown = others.slice(-6); // the most recent other times
@@ -1382,8 +1386,8 @@ let restoring = false;
 window.addEventListener('popstate', e => { const st = e.state; if (!st || !me()) return;
   if (U.tx && !st.tx && st.view === U.view) { U.tx = null; render(); refocus(); return; } // Back from the PDF sheet: close it, stay on the list
   if (st.tx && !U.tx) { history.back(); return; } // a sheet that is no longer open: step past it
-  restoring = true; Object.assign(U, { month: st.month, acct: st.acct || '', find: st.find ? { ...st.find } : U.find, review: false, reviewFrom: null, tx: null }); go(st.view); restoring = false; });
-function go(view) { if (!restoring && me()) try { history.pushState({ view, month: U.month, acct: U.acct, find: U.find || null }, ''); } catch { /* file: pages may refuse; Back then leaves */ }
+  restoring = true; const y = st.y; Object.assign(U, { month: st.month, acct: st.acct || '', find: st.find ? { ...st.find } : U.find, review: false, reviewFrom: null, tx: null }); go(st.view); restoring = false; if (y) scrollTo(0, y); }); // Back lands where you were on the page
+function go(view) { if (!restoring && me()) try { history.replaceState({ ...history.state, y: scrollY }, ''); history.pushState({ view, month: U.month, acct: U.acct, find: U.find || null }, ''); } catch { /* file: pages may refuse; Back then leaves */ }
   U.view = view; U.tx = null; if (view !== 'home' && view !== 'years') U.notice = null; U.error = null; U.detail = null; U.answered = null; U.qDone = 0; U.qFocus = null; U.recUndo = null; U.recWhy = null; render(); window.scrollTo(0, 0); }
 function flash(sel) { const el = $(sel); if (!el) return; el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); }
 function setBills(list) { lib.billMerchants = [...new Set(list)].sort(); saveLib(); }
@@ -1502,8 +1506,11 @@ const act = {
   toOther: () => $('.othertimes')?.scrollIntoView({ behavior: 'smooth', block: 'center' }),
   findOpen: el => openFind(el.dataset.v || 'month'),
   findNav: () => { if (U.view === 'txns') return; U.month ??= MC.latestMonth(lib); U.find = null; openFind('month'); },
-  recAsk: () => { go('recurring'); $('#recask')?.scrollIntoView({ block: 'start' }); },
-  recOpen: el => { U.recOpen = U.recOpen === el.dataset.v ? null : el.dataset.v; render(); },
+  toastClose: () => { U.recUndo = null; U.answered = null; render(); },
+  // Check N charges: open the first one counted but not confirmed, or the first question below.
+  recAsk: () => { const r = MC.recurringMonth(lib, U.month, U.acct || null), first = r.paid.find(x => x.i.status === 'likely');
+    if (first) U.recOpen = first.i.key; go('recurring'); (first ? [...document.querySelectorAll('.recrow')].find(b => b.dataset.v === first.i.key) : $('#recask'))?.scrollIntoView({ block: 'start' }); },
+  recOpen: el => { const v = el.dataset.v; U.recOpen = U.recOpen === v ? null : v; const y = scrollY; render(); scrollTo(0, y); [...document.querySelectorAll('.recrow')].find(b => b.dataset.v === v)?.focus(); },
   recWhy: el => { U.recWhy = U.recWhy === +el.dataset.v ? null : +el.dataset.v; render(); },
   recAnswer: el => { const k = el.dataset.k, v = el.dataset.v, i = MC.recurringItems(lib, U.acct || null).find(x => x.key === k); if (!i) return;
     const prev = lib.recurring?.[k] ?? null; MC.answerRecurring(lib, k, v); saveLib();
@@ -1520,7 +1527,7 @@ const act = {
   findBack: () => { U.tx = null; go(U.find?.from || 'month'); },
   closeTx: () => { if (history.state?.tx) history.back(); else { U.tx = null; render(); refocus(); } },
   focusQ: el => { U.qFocus = el.dataset.q; render(); flash('.qcard'); },
-  zoom: () => { U.zoomIn = !(U.zoomIn ?? innerWidth < 640); render(); },
+  zoom: () => { U.zoomIn = !(U.zoomIn ?? sheetNarrow()); render(); },
   answer: el => { const q = findQ(el.dataset.q); if (q) answer(q, el.dataset.v); },
   skip: el => { U.ask = false; lib.skipped = [...new Set([...(lib.skipped || []).filter(x => x !== el.dataset.q), el.dataset.q])]; U.qnew = null; saveLib(); render(); },
   undo: () => { if (!U.undo) return; lib = Object.assign(MC.newLibrary(), JSON.parse(U.undo)); U.undo = null; U.answered = null; U.qDone = Math.max(0, (U.qDone || 0) - 1); saveLib(); render(); },
