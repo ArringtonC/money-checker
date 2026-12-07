@@ -1,0 +1,54 @@
+$ node --test --test-name-pattern="quarterly|Skip|steady monthly|card says so|recurring edges" tests/find.test.js
+mutate recurring-is-a-label
+files engine.js (lines 1420 to 1500)
+planted 30 of 315 possible edits (sampled, seed 1, at most 30).
+killed    25. The check failed on a planted defect.
+survived  5. The check passed with the defect in place.
+invalid   0. The edit left code that does not parse, so it was not run.
+score     25 of 30 caught of the defects that ran, 83.3%.
+
+survivors. Each is a defect the check did not notice.
+  engine.js:1437  compare: >= becomes >
+  engine.js:1456  word: 'single' becomes 'biweekly'
+  engine.js:1470  compare: <= becomes <
+  engine.js:1480  word: 'monthly' becomes 'everyday'
+  engine.js:1491  word: 'single' becomes 'monthly'
+
+next. Read each survivor: is it a gap in the check, or an edit that changes nothing? For a gap, add a case that fails with that defect in, then run this again. --min <percent> makes a lower score exit 1.
+
+What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
+A count is about the defects planted and says nothing about the ones that were not.
+Edits are single and come from a fixed list, so a defect that needs two is not measured.
+The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
+
+every defect
+  killed    engine.js:1421  word: 'weekly' becomes 'yearly'. exit 1
+  killed    engine.js:1421  number: 26 becomes 27. exit 1
+  killed    engine.js:1421  word: 'yearly' becomes 'quarterly'. exit 1
+  killed    engine.js:1427  word: 'everyday' becomes 'quarterly'. exit 1
+  killed    engine.js:1427  word: 'cardBuy' becomes 'bills'. exit 1
+  survived  engine.js:1437  compare: >= becomes >
+  killed    engine.js:1445  compare: === becomes !==. exit 1
+  killed    engine.js:1445  arithmetic: - becomes +. exit 1
+  killed    engine.js:1445  number: 1 becomes 0. exit 1
+  killed    engine.js:1445  compare: <= becomes <. exit 1
+  killed    engine.js:1445  number: 2 becomes 3. exit 1
+  killed    engine.js:1447  number: 3 becomes 4. exit 1
+  killed    engine.js:1447  word: 'seen' becomes 'biweekly'. exit 1
+  killed    engine.js:1447  word: 'seen' becomes 'monthly'. exit 1
+  killed    engine.js:1447  word: 'varies' becomes 'yearly'. exit 1
+  killed    engine.js:1447  word: 'varies' becomes 'bills'. exit 1
+  killed    engine.js:1449  word: 'once' becomes 'quarterly'. exit 1
+  killed    engine.js:1450  word: 'confirmed' becomes 'quarterly'. exit 1
+  killed    engine.js:1450  compare: === becomes !==. exit 1
+  killed    engine.js:1456  logic: && becomes ||. exit 1
+  survived  engine.js:1456  word: 'single' becomes 'biweekly'
+  killed    engine.js:1457  word: 'quarterly' becomes 'everyday'. exit 1
+  killed    engine.js:1457  word: 'yearly' becomes 'weekly'. exit 1
+  killed    engine.js:1462  word: 'varies' becomes 'yearly'. exit 1
+  survived  engine.js:1470  compare: <= becomes <
+  survived  engine.js:1480  word: 'monthly' becomes 'everyday'
+  killed    engine.js:1486  compare: >= becomes >. exit 1
+  killed    engine.js:1491  word: 'likely' becomes 'quarterly'. exit 1
+  survived  engine.js:1491  word: 'single' becomes 'monthly'
+  killed    engine.js:1497  number: 0 becomes 1. exit 1

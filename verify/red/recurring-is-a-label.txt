@@ -1,0 +1,73 @@
+# made by 100x verify mutate
+# command: node --test --test-name-pattern="quarterly|Skip|steady monthly|card says so|recurring edges" tests/find.test.js
+# defect: engine.js:1421 word: 'weekly' becomes 'yearly'
+# exit: 1
+# digest: f2e3cc23e5b272cf
+FAIL  recurring-is-a-label. a planted defect made the check fail at engine.js:1421: word: 'weekly' becomes 'yearly' (exit 1)
+TAP version 13
+# Subtest: the quarterly merchant: two charges at a steady gap, so I ask; search and Recurring hold the same two rows
+ok 1 - the quarterly merchant: two charges at a steady gap, so I ask; search and Recurring hold the same two rows
+  ---
+  duration_ms: 91.613125
+  type: 'test'
+  ...
+# Subtest: confirmed quarterly: November $30.58 paid, 2026 $61.16 paid, about $10.19 a month, and no report figure moves
+ok 2 - confirmed quarterly: November $30.58 paid, 2026 $61.16 paid, about $10.19 a month, and no report figure moves
+  ---
+  duration_ms: 30.199709
+  type: 'test'
+  ...
+# Subtest: Skip keeps both charges findable; "only once" drops it from Recurring but never from the list
+ok 3 - Skip keeps both charges findable; "only once" drops it from Recurring but never from the list
+  ---
+  duration_ms: 20.145667
+  type: 'test'
+  ...
+# Subtest: steady monthly charges are recognised without a question; uneven bills say "Timing varies"; groceries are not recurring
+ok 4 - steady monthly charges are recognised without a question; uneven bills say "Timing varies"; groceries are not recurring
+  ---
+  duration_ms: 10.563375
+  type: 'test'
+  ...
+# Subtest: a payment to my card says so in the list
+ok 5 - a payment to my card says so in the list
+  ---
+  duration_ms: 7.000708
+  type: 'test'
+  ...
+# Subtest: recurring edges: a card subscription, gaps of exactly 26 and 35 days, one renewing charge asked, a yearly answer, "Timing varies" by answer
+not ok 6 - recurring edges: a card subscription, gaps of exactly 26 and 35 days, one renewing charge asked, a yearly answer, "Timing varies" by answer
+  ---
+  duration_ms: 5.622416
+  type: 'test'
+  location: '<project>/tests/find.test.js:188:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    + actual - expected
+    
+    + undefined
+    - 'Every week'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 'Every week'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (<project>/tests/find.test.js:203:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 5
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 252.124625

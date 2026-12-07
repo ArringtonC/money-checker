@@ -165,10 +165,50 @@ test('steady monthly charges are recognised without a question; uneven bills say
   const r = MC.recurringMonth(lib, NOV);
   assert.equal(r.total, 135000 + 1599 + 11260 + 3499);
   assert.ok(r.changed.reasons.some(x => x.text === 'Ironworks GYM went from $29.99 to $34.99.'));
+  assert.ok(r.changed.reasons.some(x => x.text === 'Oakdale Water ($44.85) posted the month before but not in November. Its timing varies.'), 'a timing-varies bill counts in what changed');
   assert.deepEqual(r.expected.map(x => [x.i.name, D.iso(x.on)]), [['Riverside Apartments', '2026-12-01'], ['Streambox', '2026-12-12'], ['City Power', '2026-12-14'], ['Ironworks GYM', '2026-12-15']]);
 });
 
 test('a payment to my card says so in the list', async () => {
   const lib = await load(FILES), t = MC.findTxns(lib, { q: 'chase credit' })[0];
   assert.equal(MC.countedAs(lib, [t])[t.id].label, 'Paid to my card');
+});
+
+// ---------- Made-up libraries for the edges the PDFs do not reach ----------
+function synth(rowsByAcct) {
+  const lib = MC.newLibrary();
+  for (const [key, type, rows] of rowsByAcct) {
+    const list = rows.map(([iso, desc, cents], n) => ({ id: `${key}|${iso}|${desc}#${n}`, posted: D.day(+iso.slice(0, 4), +iso.slice(5, 7), +iso.slice(8)), description: desc, amount: cents, flags: [], page: 1, rect: null, ...(type === 'card' ? { cardKind: cents < 0 ? 'purchase' : 'credit' } : {}) }));
+    const from = Math.min(...list.map(t => t.posted)), to = Math.max(...list.map(t => t.posted));
+    MC.addStatement(lib, { id: `${key}|x`, bank: 'Test Bank', accountName: type === 'card' ? 'Test Card' : 'Checking', accountKey: key, accountType: type === 'card' ? 'card' : 'checkingSavings',
+      periodStart: from, periodEnd: to, opening: 0, closing: list.reduce((n, t) => n + t.amount, 0), rows: list, pageCount: 1, reviewed: false });
+  }
+  return lib;
+}
+test('recurring edges: a card subscription, gaps of exactly 26 and 35 days, one renewing charge asked, a yearly answer, "Timing varies" by answer', () => {
+  const lib = synth([['9001', 'card', [['2026-01-10', 'STREAMFLIX', -999], ['2026-02-10', 'STREAMFLIX', -999], ['2026-03-10', 'STREAMFLIX', -999]]],
+    ['1111', 'bank', [['2026-01-01', 'EDGE CLUB MEMBERSHIP', -1000], ['2026-01-27', 'EDGE CLUB MEMBERSHIP', -1000], ['2026-03-03', 'EDGE CLUB MEMBERSHIP', -1000],
+      ['2026-02-02', 'ACME INSURANCE ANNUAL', -60000], ['2026-01-05', 'HILLTOP PHONE BILL PAY', -5000], ['2026-02-25', 'HILLTOP PHONE BILL PAY', -5000]]]]);
+  const by = n => MC.recurringItems(lib).find(i => i.name.toUpperCase().startsWith(n));
+  assert.equal(by('STREAMFLIX').status, 'seen', 'a card purchase can recur');
+  assert.equal(by('EDGE CLUB').word, 'Every month', '26 and 35 days are both a month');
+  assert.equal(by('ACME').status, 'single');
+  assert.ok(MC.recurringMonth(lib, D.day(2026, 2, 1)).ask.some(i => i.name.toUpperCase().startsWith('ACME')), 'one renewing charge is asked');
+  MC.answerRecurring(lib, by('ACME').key, 'yearly');
+  assert.equal(by('ACME').word, 'Every year'); assert.equal(by('ACME').perMonth, 5000); assert.equal(by('ACME').perYear, 60000);
+  assert.equal(by('HILLTOP').word, 'Timing varies');
+  MC.answerRecurring(lib, by('HILLTOP').key, 'varies');
+  assert.equal(by('HILLTOP').status, 'confirmed'); assert.equal(by('HILLTOP').expected, null); assert.equal(by('HILLTOP').word, 'Timing varies');
+  MC.answerRecurring(lib, by('EDGE CLUB').key, 'weekly');
+  assert.equal(by('EDGE CLUB').word, 'Every week'); assert.equal(by('EDGE CLUB').perYear, 52000);
+  MC.answerRecurring(lib, by('EDGE CLUB').key, 'biweekly');
+  assert.equal(by('EDGE CLUB').perYear, 26000);
+});
+test('a confirmed bill says Bills in the list, and a whole-dollar search matches the dollars only', async () => {
+  const lib = await load(FILES);
+  lib.billMerchants = [MC.merchant('Electronic Withdrawal CITY POWER - BILL PAY')];
+  const t = MC.findTxns(lib, { q: 'city power', from: D.day(2026, 11, 1), to: D.day(2026, 11, 30) })[0];
+  assert.equal(MC.countedAs(lib, [t])[t.id].label, 'Bills');
+  assert.deepEqual(MC.findTxns(lib, { q: '112' }).map(x => D.iso(x.posted)), ['2026-08-26', '2026-11-14'], '$112.35 and $112.60');
+  assert.deepEqual(MC.findTxns(lib, { q: '9' }).map(x => x.amount), [-975, -975, -975], 'dollars 9 means $9.xx, not every 9');
 });
