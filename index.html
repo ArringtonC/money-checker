@@ -478,6 +478,21 @@ mark{background:#f6df8f;color:inherit;border-radius:3px;padding:0 1px}
 @media (max-height:500px){.sheet{width:100vw;border-left:none}body.has-sheet main{margin-right:auto}}
 h1.findh{font-size:28px}
 @media (max-height:500px) and (min-width:600px){h1.findh{font-size:22px;margin:0 0 2px}}
+/* Review round 3 */
+.findtop{display:flex;gap:8px;margin:10px 0 4px}.findtop label{flex:1}
+.findtop input{width:100%;font:inherit;font-size:16px;padding:11px 14px;border:1px solid var(--line);border-radius:10px;background:var(--paper);color:var(--ink);min-height:44px}
+.findtop input:focus{outline:3px solid var(--teal-soft);border-color:var(--teal)}
+.findtop button{min-height:44px}
+.rectoast{position:fixed;left:16px;right:16px;bottom:16px;max-width:560px;margin:0 auto;z-index:30;box-shadow:0 6px 24px rgba(0,0,0,.18)}
+.recconfirm{gap:8px;flex-wrap:wrap;margin:8px 0}
+.recdetail .row{gap:4px 16px;flex-wrap:wrap}
+.fmeta .muted{color:var(--muted)}
+.gaps b{display:block;margin-bottom:2px}
+@media (max-width:640px),(pointer:coarse){
+  .findempty button,.sheet .link,.recdetail .link,.findtop button{min-height:44px;display:inline-flex;align-items:center}
+  .monthfoot button,.reportacts button{min-height:44px}
+}
+@media (max-height:420px){h1.findh{display:none}}
 </style>
 </head>
 <body>
@@ -487,6 +502,7 @@ h1.findh{font-size:28px}
     <nav aria-label="Sections">
       <button data-act="view" data-v="home">Statements</button>
       <button data-act="view" data-v="reports">Reports</button>
+      <button data-act="findNav" data-v="txns">Transactions</button>
       <button data-act="view" data-v="accounts">Accounts</button>
     </nav>
     <div class="who"><button id="profileBtn" data-act="view" data-v="profile"></button></div>
@@ -498,8 +514,8 @@ h1.findh{font-size:28px}
 <script src="vendor/pdf.min.js"></script>
 <!-- Loaded as a plain script so pdf.js runs without a worker; a worker cannot start from a local file. -->
 <script src="vendor/pdf.worker.min.js"></script>
-<script src="engine.js?v=32"></script>
+<script src="engine.js?v=33"></script>
 <script src="samples.js?v=21"></script>
-<script src="app.js?v=32"></script>
+<script src="app.js?v=33"></script>
 </body>
 </html>

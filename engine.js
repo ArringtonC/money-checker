@@ -1535,7 +1535,10 @@ function recurringMonth(lib, month, account = null) {
   const ask = items.filter(i => i.unsure && !i.skipped), unsure = items.filter(i => i.unsure);
   const anyCover = lib.statements.some(s => (!account || s.accountKey === account) && s.periodStart <= m1 && s.periodEnd >= m0);
   // Accounts that hold recurring charges but have no statement for all of this month: "no payment posted" would be a guess there.
-  const partial = [...new Set(counted.map(i => i.acct))].filter(k => !covers(lib, k, m0, m1)).map(k => accountLabel(lib.statements.find(s => s.accountKey === k)));
+  const partial = [...new Set(counted.map(i => i.acct))].filter(k => !covers(lib, k, m0, m1)).map(k => {
+    const st = lib.statements.filter(s => s.accountKey === k), inside = st.filter(s => s.periodStart <= m1 && s.periodEnd >= m0);
+    return { label: accountLabel(st[0]), through: inside.length ? Math.min(m1, Math.max(...inside.map(s => s.periodEnd))) : null };
+  });
   return { month: m0, items, paid, total, prevTotal, expected, changed, ask, unsure, uncovered: !anyCover, partial, answered: answeredRecurring(lib) };
 }
 /** Every answer you gave, so any of them can be asked again. */
