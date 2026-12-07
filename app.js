@@ -817,7 +817,7 @@ function questionCard(qs, heading) {
       + b('others', q.dir === 'out' ? 'Someone else or a payment' : 'Someone else');
   }
   return `<section class="qcard" aria-label="Questions">
-    <div class="spread small"><span class="muted">${esc(heading)}</span><span class="muted">${qs.length} left in ${(r => r != null ? monthWord(r) : 'all months')(U.reviewMonth ?? (U.view === 'month' ? U.month : null))}${skipped ? ` · ${skipped} skipped` : ''}</span></div>
+    <div class="spread small"><span class="muted">${esc(heading)}</span>${heading === 'One question' ? '' /* asked alone from the red slice: no count */ : `<span class="muted">${qs.length} left in ${(r => r != null ? monthWord(r) : 'all months')(U.reviewMonth ?? (U.view === 'month' ? U.month : null))}${skipped ? ` · ${skipped} skipped` : ''}</span>`}</div>
     <h2 class="serif">${esc(q.title)}</h2>
     <p class="muted small">${esc(q.sub)}</p>
     <div class="row">${buttons}</div>
