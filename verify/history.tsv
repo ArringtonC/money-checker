@@ -79,3 +79,15 @@ ts	id	event	commit	hash	note	result
 2026-12-07T14:22:52Z	own-number-answers	sync	e29dece	f5d2f52e3e30c4ae	round 3: UI changes and the partial-month shape in recurringMonth; check reran green before sync	holds
 2026-12-07T14:22:52Z	card-payment-compare	run	e29dece	f5d2f52e3e30c4ae	exit 0, 0.2 s	holds
 2026-12-07T14:22:52Z	card-payment-compare	sync	e29dece	f5d2f52e3e30c4ae	round 3: UI changes and the partial-month shape in recurringMonth; check reran green before sync	holds
+2026-12-07T14:47:55Z	find-every-line	run	d2e490c	f5d2f52e3e30c4ae	exit 0, 0.3 s	holds
+2026-12-07T14:47:56Z	find-every-line	sync	d2e490c	f5d2f52e3e30c4ae	round 4: UI only in app.js; engine unchanged since round 3 sync except none; check reran green	holds
+2026-12-07T14:47:56Z	find-every-line	run	d2e490c	f5d2f52e3e30c4ae	exit 0, 0.3 s	holds
+2026-12-07T14:47:56Z	recurring-is-a-label	run	d2e490c	f5d2f52e3e30c4ae	exit 0, 0.3 s	holds
+2026-12-07T14:47:56Z	recurring-is-a-label	sync	d2e490c	f5d2f52e3e30c4ae	round 4: UI only in app.js; engine unchanged since round 3 sync except none; check reran green	holds
+2026-12-07T14:47:56Z	recurring-is-a-label	run	d2e490c	f5d2f52e3e30c4ae	exit 0, 0.3 s	holds
+2026-12-07T14:47:57Z	own-number-answers	run	d2e490c	f5d2f52e3e30c4ae	exit 0, 6 s	holds
+2026-12-07T14:48:03Z	own-number-answers	sync	d2e490c	f5d2f52e3e30c4ae	round 4: UI only in app.js; engine unchanged since round 3 sync except none; check reran green	holds
+2026-12-07T14:48:03Z	own-number-answers	run	d2e490c	f5d2f52e3e30c4ae	exit 0, 6.1 s	holds
+2026-12-07T14:48:09Z	card-payment-compare	run	d2e490c	f5d2f52e3e30c4ae	exit 0, 0.2 s	holds
+2026-12-07T14:48:09Z	card-payment-compare	sync	d2e490c	f5d2f52e3e30c4ae	round 4: UI only in app.js; engine unchanged since round 3 sync except none; check reran green	holds
+2026-12-07T14:48:09Z	card-payment-compare	run	d2e490c	f5d2f52e3e30c4ae	exit 0, 0.2 s	holds
