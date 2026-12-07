@@ -1002,7 +1002,7 @@ function group(c, t) {
 const accountKeys = (lib, account) => [...new Set(lib.statements.map(s => s.accountKey))].filter(k => !account || k === account);
 const keyOf = lib => { const o = {}; for (const s of lib.statements) o[s.id] = s.accountKey; return o; };
 /** "Nov 1 – Nov 10" from day ordinals. */
-const span = (a, b) => a === b ? D.short(a) : `${D.short(a)} – ${D.short(b)}`;
+const span = (a, b) => a === b ? D.short(a) : D.year(a) !== D.year(b) ? `${D.short(a)}, ${D.year(a)} – ${D.short(b)}, ${D.year(b)}` : `${D.short(a)} – ${D.short(b)}`;
 
 /** What the statements cover inside a month, said in words. Accounts that differ are named. */
 function monthCoverage(lib, month, account) {
@@ -1389,11 +1389,15 @@ const MONTH_WORD = '(january|february|march|april|may|june|july|august|september
 /** The words of a search, as the engine and the highlight both read them. "nov 20" stays one word; a sign before an amount is dropped. */
 function searchWords(q) {
   return String(q || '').toLowerCase().replace(/\$/g, ' ').replace(/(\d),(\d)/g, '$1$2')
-    .replace(new RegExp(`(?<![a-z])${MONTH_WORD}\\.?\\s+(\\d{1,2})(?![\\d/])`, 'g'), (m, mo, d) => `${mo.slice(0, 3)}_${d}`)
-    .split(/\s+/).map(w => w.replace(/^[-−+]+(?=\d)/, '')).filter(Boolean);
+    .replace(new RegExp(`(?<![a-z])${MONTH_WORD}\\.?\\s+(\\d{1,2})(?![\\d/])`, 'g'), (m, mo, d) => `${mo.slice(0, 3)}_${+d}`)
+    .replace(new RegExp(`(?<![\\d.])(\\d{1,2})\\s+${MONTH_WORD}(?![a-z])`, 'g'), (m, d, mo) => `${mo.slice(0, 3)}_${+d}`)
+    .replace(/(?<![\d/.-])(\d{2})-(\d{2})(?![\d-])/g, '$1/$2')
+    .replace(new RegExp(`(?<![a-z_])${MONTH_WORD}(?![a-z_])`, 'g'), mo => `month_${mo.slice(0, 3)}`)
+    .split(/\s+/).map(w => w.replace(/^[-−+]+(?=\d)/, '').replace(/,$/, '')).filter(Boolean);
 }
 /** Does one search word name this row's date? "nov_20", "11/20", "11/20/26", "11/20/2026", "2026-11-20". */
 function dateHit(t, w) {
+  if (w.startsWith('month_')) return MONTHS3[+D.iso(t.posted).slice(5, 7) - 1] === w.slice(6);
   const p = D.iso(t.posted), y = p.slice(0, 4), m = +p.slice(5, 7), d = +p.slice(8);
   return [`${MONTHS3[m - 1]}_${d}`, p, `${m}/${d}`, `${p.slice(5, 7)}/${p.slice(8)}`, `${m}/${d}/${y}`, `${m}/${d}/${y.slice(2)}`, `${p.slice(5, 7)}/${p.slice(8)}/${y}`, `${p.slice(5, 7)}/${p.slice(8)}/${y.slice(2)}`].includes(w);
 }
@@ -1406,7 +1410,7 @@ function findTxns(lib, { q = '', from = null, to = null, account = null } = {}) 
   // "−30.58", "-$30.58" and "+22.80" are typed the way the list prints them: the sign is dropped before the amount test.
   const ko = keyOf(lib), words = searchWords(q);
   // A word with "_" or "/" that names no date is still tried as text: "24/7 fitness", "ach_debit".
-  const hit = (t, w) => amountHit(t, w) || dateHit(t, w) || (displayName(t.head || t.description).name + ' ' + t.description).toLowerCase().includes(w.replace(/^([a-z]{3})_(\d)/, '$1 $2'));
+  const hit = (t, w) => amountHit(t, w) || dateHit(t, w) || (/^20\d\d$/.test(w) && D.year(t.posted) === +w) || (displayName(t.head || t.description).name + ' ' + t.description).toLowerCase().includes(w.replace(/^([a-z]{3})_(\d)/, '$1 $2'));
   return allTxns(lib).filter(t => (from == null || t.posted >= from) && (to == null || t.posted <= to)
     && (!account || ko[t.statementId] === account) && words.every(w => hit(t, w)));
 }
@@ -1417,7 +1421,7 @@ const COUNTED = { income: 'Money in', bills: 'Bills', everyday: 'Everyday purcha
 const countedCache = new WeakMap();
 function countedAs(lib, rows) {
   // shortcut: the whole library as text is the cache key, so any change (an answer, an import) starts over. Fast enough for years of rows.
-  const stamp = JSON.stringify(lib); let c = countedCache.get(lib);
+  const stamp = JSON.stringify({ ...lib, recurring: null }); let c = countedCache.get(lib); // a recurring answer moves no amount
   if (!c || c.stamp !== stamp) countedCache.set(lib, c = { stamp, months: new Map() });
   const out = {};
   for (const m of [...new Set(rows.map(t => D.monthStart(t.posted)))]) {
@@ -1463,12 +1467,13 @@ const steadyAmounts = (rows, pct) => { const a = rows.map(t => -t.amount).sort((
  * single: 1 date whose words say it renews; I ask. varies: renewing words but no steady gap; I ask.
  * Your answer (lib.recurring[key]) wins over all of these.
  */
+const recurKey = t => displayName(t.head || t.description).name.toUpperCase();
 function recurringItems(lib, account = null) {
   const ko = keyOf(lib), by = new Map(), all = allTxns(lib).filter(t => !account || ko[t.statementId] === account);
   const where = countedAs(lib, all);
   for (const t of all) {
     if (t.amount >= 0 || !RECUR_GROUPS.has(where[t.id]?.k)) continue;
-    const k = merchant(t.head || t.description);
+    const k = recurKey(t); // the short name, so "STREAMFLIX 4410" and "STREAMFLIX 5521" are one merchant
     if (!by.has(k)) by.set(k, []);
     by.get(k).push(t);
   }
@@ -1477,18 +1482,21 @@ function recurringItems(lib, account = null) {
     const days = [...new Set(rows.map(t => t.posted))], gaps = days.slice(1).map((d, i) => d - days[i]);
     const steady = gaps.length ? FREQS.find(f => gaps.every(g => fits(g, f))) : null;
     const loose = !steady && days.length >= 3 ? FREQS.find(f => gaps.filter(g => fits(g, f)).length * 2 >= gaps.length && gaps.every(g => fits(g, f) || fits(g, f, 2))) : null;
-    const words = renews(key), said = answers[key], perDay = days.map(d => ({ amount: rows.filter(t => t.posted === d).reduce((n, t) => n + t.amount, 0) }));
+    const words = rows.some(t => renews(merchant(t.head || t.description))), said = answers[key], perDay = days.map(d => ({ amount: rows.filter(t => t.posted === d).reduce((n, t) => n + t.amount, 0) }));
     // A steady gap alone is not enough: two shop visits a week apart are shopping. It also needs the same amount, bill words, or 3+ dates of a monthly-or-longer cadence with steady amounts.
     const evidence = f => words || steadyAmounts(perDay, 0) || (days.length >= 3 && FREQ_DAYS[f[0]] >= 26 && steadyAmounts(perDay, 0.15));
-    let status = steady && evidence(steady) ? (days.length >= 3 ? 'seen' : 'likely') : loose && evidence(loose) ? 'likely' : days.length === 1 ? (words ? 'single' : null) : words ? 'varies' : null;
-    let freq = status === 'likely' || status === 'seen' ? (steady || loose)[0] : null;
+    // Weekly and two-week shop visits at one price (a coffee every Monday) are asked about, never counted on their own.
+    const shortGap = f => f && FREQ_DAYS[f[0]] < 26 && !words;
+    let status = steady && evidence(steady) && !shortGap(steady) ? (days.length >= 3 ? 'seen' : 'likely') : loose && evidence(loose) && !shortGap(loose) ? 'likely'
+      : (f => f && days.length >= 3 && (FREQ_DAYS[f[0]] >= 26 || steadyAmounts(perDay, 0)))(steady || loose) ? 'unsteady' : days.length === 1 ? (words ? 'single' : null) : words ? 'varies' : null;
+    let freq = ['likely', 'seen', 'unsteady'].includes(status) ? (steady || loose)[0] : null;
     if (said === 'once') continue;
     if (said && said !== 'skip') { status = 'confirmed'; freq = said === 'varies' ? null : said; }
     if (!status) continue;
     const last = rows[rows.length - 1], s = lib.statements.find(x => x.id === last.statementId);
     const lastDay = rows.filter(t => t.posted === last.posted), every = freq ? FREQ_DAYS[freq] : null, cents = lastDay.reduce((n, t) => n - t.amount, 0);
     out.push({ key, name: displayName(last.head || last.description).name, rows, status, freq, skipped: said === 'skip', said: said || null,
-      unsure: ['likely', 'single', 'varies'].includes(status), acct: ko[last.statementId],
+      unsure: ['likely', 'single', 'varies', 'unsteady'].includes(status), acct: ko[last.statementId],
       word: freq ? FREQ_WORD[freq] : 'Timing varies', last, cents, account: accountLabel(s),
       expected: freq && ['seen', 'confirmed'].includes(status) ? last.posted + Math.round(every) : null,
       perMonth: freq && ['quarterly', 'yearly'].includes(freq) ? Math.round(cents / (freq === 'quarterly' ? 3 : 12)) : null,
@@ -1544,7 +1552,7 @@ function recurringMonth(lib, month, account = null) {
 /** Every answer you gave, so any of them can be asked again. */
 function answeredRecurring(lib) {
   const names = new Map();
-  for (const t of allTxns(lib)) { const k = merchant(t.head || t.description); if (!names.has(k)) names.set(k, displayName(t.head || t.description).name); }
+  for (const t of allTxns(lib)) { const k = recurKey(t); if (!names.has(k)) names.set(k, displayName(t.head || t.description).name); }
   return Object.entries(lib.recurring || {}).filter(([k, v]) => v !== 'skip' && names.has(k)).map(([key, said]) => ({ key, said, name: names.get(key) }));
 }
 /** "PixelPass Anime: $61.16 in 2026, 2 charges." Paid means found on a statement, nothing projected. */
@@ -1559,6 +1567,6 @@ const MC = { D, M, FLAG_WORDS, LAYOUT, LAYOUTS, ReadError, linesFromItems, readP
   computedClosing, difference, addStatement, mergeRanges, gaps, coverage, KINDS, KIND_TITLE, merchant, classifier, kind, category,
   suspectedBills, payrollCandidates, buildCycles, containing, dayNumber, totals, categories, rowsInCycle, rowsInMonth, compare,
   monthReport, repeatAcross, transferPairs, moveStatus, rememberedOwn, isOwnRef, payeeWords, payee, titled, displayName, likelyBills, group, isChecked, openQuestions, ACCOUNT_TYPES, accountList, accountName, linkQuestions, linkGroups, linkRows, connections, GROUPS, GROUP_TITLE, monthCoverage, accountStatus, importSummary, monthsCovered, latestMonth,
-  monthOverview, findTxns, searchWords, amountHit, dateHit, countedAs, findGaps, COUNTED, recurringItems, recurringMonth, paidInYear, answerRecurring, answeredRecurring, FREQ_WORD, monthObservation, monthPaychecks, standing, balanceAt, compareSpending, investKey, answerOwn, reopenOwn, numberOf, saidNotOwn, answeredNumbers, forgetNumber, numberFits, splitNumber, EXPORT_FORMAT, EXPORT_VERSION, fileName, exportFile, validateExport };
+  monthOverview, covers, findTxns, searchWords, amountHit, dateHit, countedAs, findGaps, COUNTED, recurringItems, recurringMonth, paidInYear, answerRecurring, answeredRecurring, FREQ_WORD, monthObservation, monthPaychecks, standing, balanceAt, compareSpending, investKey, answerOwn, reopenOwn, numberOf, saidNotOwn, answeredNumbers, forgetNumber, numberFits, splitNumber, EXPORT_FORMAT, EXPORT_VERSION, fileName, exportFile, validateExport };
 if (typeof module !== 'undefined' && module.exports) module.exports = MC; else root.MC = MC;
 })(this);

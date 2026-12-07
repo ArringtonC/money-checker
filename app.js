@@ -139,7 +139,8 @@ function importDone(total) {
   U.lastImport = st.length ? U.lastImport : null;
   // Something imported: open its latest month, where the money is. Nothing imported: the folder says what happened.
   const months = [...new Set(st.flatMap(s => MC.monthsCovered({ statements: [s] })))].sort((a, b) => a - b);
-  Object.assign(U, { view: st.length ? 'month' : 'home', month: st.length ? months[months.length - 1] : U.month, acct: '', detail: null, tx: null, cmpPick: null, notice: null });
+  const full = me()?.name === 'Sample' ? fullMonth() : null; // a sample opens on a whole month, not a few days
+  Object.assign(U, { view: st.length ? 'month' : 'home', month: st.length ? full ?? months[months.length - 1] : U.month, acct: '', detail: null, tx: null, cmpPick: null, notice: null });
   render(); window.scrollTo(0, 0);
 }
 async function importAll(items) {
@@ -263,7 +264,9 @@ function useProfile(name) {
   const id = 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   profiles.list.push({ id, name }); loadProfile(id);
 }
-const startSample = () => { useProfile('Sample'); if (lib.statements.length) { U.month = MC.latestMonth(lib); go('month'); } else fromSamples('cu'); };
+const startSample = () => { useProfile('Sample'); if (lib.statements.length) { U.month = fullMonth() ?? MC.latestMonth(lib); go('month'); } else fromSamples('cu'); };
+/** The newest month that every bank account's statements cover from the 1st to the last day. */
+const fullMonth = () => { const keys = [...new Set(lib.statements.filter(s => s.accountType !== 'card').map(s => s.accountKey))]; /* a card's cycle never matches a calendar month */ return MC.monthsCovered(lib).filter(m => keys.every(k => MC.covers(lib, k, m, D.monthEnd(m)))).pop() ?? null; };
 
 // ---------- Getting started: a few easy steps for a new user. Cut: delete guideBox() and its calls, and the views.welcome steps list. ----------
 const markStep = k => { if (lib && !lib.guide?.[k]) { lib.guide = { ...(lib.guide || {}), [k]: true }; saveLib(); } };
@@ -392,6 +395,7 @@ views.year = () => {
   const sum = U.yearSum ? yearSummary(ms) : '';
   return `${back('years', 'Statements')}
   <h1 class="serif">${U.year}</h1>
+  ${gapNote(D.day(U.year, 1, 1), D.day(U.year, 12, 31))}
   ${pick ? `<p class="pending" role="status">Choose two months to compare. ${pick.length ? `${monthWord(pick[0])} chosen.` : ''} <button class="link" data-act="cmpCancel">Cancel</button></p>` : ''}
   <ul class="months">${ms.map(m => { const ov = MC.monthOverview(lib, m), on = pick?.includes(m);
     return `<li><button class="monthrow ${on ? 'on' : ''}" data-act="${pick ? 'cmpPick' : 'viewMonth'}" data-v="${m}" ${pick ? `aria-pressed="${!!on}"` : ''}>
@@ -687,6 +691,8 @@ function marked(text, q) {
   return String(text).split(new RegExp(`(${words.join('|')})`, 'gi')).map((p, n) => n % 2 ? `<mark>${esc(p)}</mark>` : esc(p)).join(''); // split the raw text, then escape each piece
 }
 let findTimer = null;
+/** Where each page was scrolled when you left it, so an on-page back link lands in the same place, like browser Back. */
+const lastY = new Map();
 /** The sheet's PDF box is narrow (under 600px) on phones and small windows: the same test the drawing uses. */
 const sheetNarrow = () => ($('#sheetPdf')?.clientWidth || (innerWidth < 760 ? innerWidth : Math.min(720, innerWidth * .5))) < 600;
 /** After the sheet closes, the row that opened it has the focus again, so the keyboard keeps its place. */
@@ -729,7 +735,7 @@ views.txns = () => {
   if (!lib.statements.length) return emptyStart();
   const f = U.find ||= { q: '', scope: 'month', month: U.month ?? MC.latestMonth(lib), year: D.year(MC.latestMonth(lib)), acct: '', from: 'month' };
   const keys = [...new Set(lib.statements.map(s => s.accountKey))], labelOf = k => MC.accountLabel(lib.statements.find(s => s.accountKey === k));
-  const home = f.scope === 'year' || f.from === 'year' ? 'year' : 'month';
+  const home = f.scope === 'year' ? 'year' : 'month'; // the menu names the range the list shows
   return `<button class="link back" data-act="findBack">‹ ${f.from === 'year' ? esc(String(f.year)) : f.from === 'recurring' ? 'Recurring payments' : f.from === 'reports' ? 'Reports' : esc(D.monthName(f.month))}</button>
   <h1 class="serif findh">All transactions</h1>
   <div class="findbar">
@@ -782,10 +788,11 @@ function recItem(i, cents, when, list = '') {
 function recAsk(i) {
   const two = i.status === 'likely', varies = i.status === 'varies', ds = [...new Set(i.rows.map(t => D.short(t.posted)))], mon = ds.length > 2 ? `${ds.slice(0, -1).join(', ')} and ${ds[ds.length - 1]}` : ds.join(' and ');
   const q = two ? `${esc(i.name)} charged ${M.dollars(i.cents)} on ${mon}. Does it renew ${esc(i.word.toLowerCase())}?`
-    : varies ? `${esc(i.name)} charged on ${mon}, at uneven times. Is it a bill that repeats?` : `Does this ${M.dollars(i.cents)} ${esc(i.name)} charge renew?`;
+    : varies ? `${esc(i.name)} charged on ${mon}, at uneven times. Is it a bill that repeats?`
+    : i.status === 'unsteady' ? `${esc(i.name)} charged on ${mon}, ${esc(i.word.toLowerCase())}, with different amounts. Does it repeat?` : `Does this ${M.dollars(i.cents)} ${esc(i.name)} charge renew?`;
   const btn = (v, l, pri) => `<button ${pri ? 'class="pri"' : ''} data-act="recAnswer" data-k="${esc(i.key)}" data-v="${v}">${l}</button>`;
   return `<li class="recask"><p>${i.skipped ? '<span class="muted small">You skipped this. </span>' : ''}${q}</p>
-    <div class="row">${two ? btn(i.freq, `Yes, ${esc(i.word.toLowerCase())}`, true) : varies ? btn('varies', 'Yes, timing varies', true) : `${btn('monthly', 'Every month')}${btn('quarterly', 'Every 3 months')}${btn('yearly', 'Every year')}`}${btn('once', varies || two ? 'No, it does not repeat' : 'No, only once')}${i.skipped ? '' : btn('skip', 'Skip')}</div>
+    <div class="row">${two || i.status === 'unsteady' ? btn(i.freq, `Yes, ${esc(i.word.toLowerCase())}`, true) : varies ? btn('varies', 'Yes, timing varies', true) : `${btn('monthly', 'Every month')}${btn('quarterly', 'Every 3 months')}${btn('yearly', 'Every year')}`}${btn('once', varies || two || i.status === 'unsteady' ? 'No, it does not repeat' : 'No, only once')}${i.skipped ? '' : btn('skip', 'Skip')}</div>
     <details class="raw"><summary>See ${i.rows.length === 1 ? 'the charge' : `the ${i.rows.length} charges`}</summary>${recRows(i.rows)}</details></li>`;
 }
 views.recurring = () => {
@@ -794,7 +801,7 @@ views.recurring = () => {
   const r = MC.recurringMonth(lib, U.month, U.acct || null), mon = monthWord(U.month);
   const done = U.answered && !U.recUndo ? `<div class="answered rectoast" role="status"><p><b>${esc(U.answered.text)}</b> ${U.undo ? '<button class="link" data-act="undo">Undo</button>' : ''} <button class="link" data-act="toastClose" aria-label="Close">✕</button></p></div>`
     : U.recUndo ? `<div class="answered rectoast" role="status"><p><b>${esc(U.recUndo.text)}</b> <button class="link" data-act="recUndo">Undo</button> <button class="link" data-act="toastClose" aria-label="Close">✕</button></p></div>` : '';
-  return `<button class="link back" data-act="view" data-v="month">‹ ${esc(D.monthName(U.month))}</button>
+  return `<button class="link back" data-act="backTo" data-v="month">‹ ${esc(D.monthName(U.month))}</button>
   <h1 class="serif">Recurring payments</h1>
   <p class="muted small">Bills and subscriptions that repeat on your statements${U.acct ? `, ${esc(MC.accountLabel(lib.statements.find(s => s.accountKey === U.acct)))} only` : ''}. Each one stays in its own spending line, so nothing counts twice.</p>
   ${done}
@@ -1387,8 +1394,8 @@ window.addEventListener('popstate', e => { const st = e.state; if (!st || !me())
   if (U.tx && !st.tx && st.view === U.view) { U.tx = null; render(); refocus(); return; } // Back from the PDF sheet: close it, stay on the list
   if (st.tx && !U.tx) { history.back(); return; } // a sheet that is no longer open: step past it
   restoring = true; const y = st.y; Object.assign(U, { month: st.month, acct: st.acct || '', find: st.find ? { ...st.find } : U.find, review: false, reviewFrom: null, tx: null }); go(st.view); restoring = false; if (y) scrollTo(0, y); }); // Back lands where you were on the page
-function go(view) { if (!restoring && me()) try { history.replaceState({ ...history.state, y: scrollY }, ''); history.pushState({ view, month: U.month, acct: U.acct, find: U.find || null }, ''); } catch { /* file: pages may refuse; Back then leaves */ }
-  U.view = view; U.tx = null; if (view !== 'home' && view !== 'years') U.notice = null; U.error = null; U.detail = null; U.answered = null; U.qDone = 0; U.qFocus = null; U.recUndo = null; U.recWhy = null; render(); window.scrollTo(0, 0); }
+function go(view, back = false) { lastY.set(U.view, scrollY); if (!restoring && me()) try { history.replaceState({ ...history.state, y: scrollY }, ''); history.pushState({ view, month: U.month, acct: U.acct, find: U.find || null }, ''); } catch { /* file: pages may refuse; Back then leaves */ }
+  U.view = view; U.tx = null; if (view !== 'home' && view !== 'years') U.notice = null; U.error = null; U.detail = null; U.answered = null; U.qDone = 0; U.qFocus = null; U.recUndo = null; U.recWhy = null; render(); window.scrollTo(0, back ? lastY.get(view) || 0 : 0); }
 function flash(sel) { const el = $(sel); if (!el) return; el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); }
 function setBills(list) { lib.billMerchants = [...new Set(list)].sort(); saveLib(); }
 function confirmPayroll() { const { c, all } = derive(); lib.paydays = [...new Set([...lib.paydays, ...all.filter(t => MC.kind(c, t) === 'paycheck').map(t => t.posted)])].sort((a, b) => a - b); U.cyc = null; saveLib(); }
@@ -1505,7 +1512,7 @@ const act = {
   tx: el => { if (!U.tx && !restoring) try { history.pushState({ ...history.state, tx: true }, ''); } catch { /* file: pages may refuse */ } if (!U.tx) U.txFrom = el.dataset.id; U.tx = el.dataset.id; render(); $('.sheet h2')?.focus(); }, // Back closes the sheet
   toOther: () => $('.othertimes')?.scrollIntoView({ behavior: 'smooth', block: 'center' }),
   findOpen: el => openFind(el.dataset.v || 'month'),
-  findNav: () => { if (U.view === 'txns') return; U.month ??= MC.latestMonth(lib); U.find = null; openFind('month'); },
+  findNav: () => { if (U.view === 'txns') return; U.month ??= MC.latestMonth(lib); U.find = null; const v = U.view; if (v === 'year') U.view = 'month'; openFind('month'); if (v === 'year') U.find.from = 'month'; }, // the menu and the list name the same range
   toastClose: () => { U.recUndo = null; U.answered = null; render(); },
   // Check N charges: open the first one counted but not confirmed, or the first question below.
   recAsk: () => { const r = MC.recurringMonth(lib, U.month, U.acct || null), first = r.paid.find(x => x.i.status === 'likely');
@@ -1513,7 +1520,7 @@ const act = {
   recOpen: el => { const v = el.dataset.v; U.recOpen = U.recOpen === v ? null : v; const y = scrollY; render(); scrollTo(0, y); [...document.querySelectorAll('.recrow')].find(b => b.dataset.v === v)?.focus(); },
   recWhy: el => { U.recWhy = U.recWhy === +el.dataset.v ? null : +el.dataset.v; render(); },
   recAnswer: el => { const k = el.dataset.k, v = el.dataset.v, i = MC.recurringItems(lib, U.acct || null).find(x => x.key === k); if (!i) return;
-    const prev = lib.recurring?.[k] ?? null; MC.answerRecurring(lib, k, v); saveLib();
+    const prev = lib.recurring?.[k] ?? null; MC.answerRecurring(lib, k, v); saveLib(); U.answered = null; U.undo = null;
     const text = v === 'skip' ? `Skipped ${i.name}. Its charges stay in All transactions.` : v === 'once' ? `${i.name} is not recurring. Its charges stay in All transactions.` : `${i.name} renews ${MC.FREQ_WORD[v].toLowerCase()}.`;
     U.recUndo = { k, prev, text }; U.recOpen = v === 'once' || v === 'skip' ? null : k; const y = scrollY; render(); scrollTo(0, y); }, // the place stays; the receipt floats in view
   recAgain: el => { const k = el.dataset.k, prev = lib.recurring?.[k] ?? null, a = MC.answeredRecurring(lib).find(x => x.key === k); MC.answerRecurring(lib, k, null); saveLib();
@@ -1524,11 +1531,12 @@ const act = {
   findAllAccts: () => { U.find.acct = ''; render(); },
   findMore: () => { U.findMore = (U.findMore || 200) + 200; render(); },
   findClear: () => { U.find.q = ''; U.tx = null; render(); $('[data-inp=findQ]')?.focus(); },
-  findBack: () => { U.tx = null; go(U.find?.from || 'month'); },
+  findBack: () => go(U.find?.from || 'month', true),
+  backTo: el => go(el.dataset.v, true),
   closeTx: () => { if (history.state?.tx) history.back(); else { U.tx = null; render(); refocus(); } },
   focusQ: el => { U.qFocus = el.dataset.q; render(); flash('.qcard'); },
   zoom: () => { U.zoomIn = !(U.zoomIn ?? sheetNarrow()); render(); },
-  answer: el => { const q = findQ(el.dataset.q); if (q) answer(q, el.dataset.v); },
+  answer: el => { const q = findQ(el.dataset.q); U.recUndo = null; if (q) answer(q, el.dataset.v); },
   skip: el => { U.ask = false; lib.skipped = [...new Set([...(lib.skipped || []).filter(x => x !== el.dataset.q), el.dataset.q])]; U.qnew = null; saveLib(); render(); },
   undo: () => { if (!U.undo) return; lib = Object.assign(MC.newLibrary(), JSON.parse(U.undo)); U.undo = null; U.answered = null; U.qDone = Math.max(0, (U.qDone || 0) - 1); saveLib(); render(); },
   qnew: el => { U.qnew = el.closest('.qcard')?.querySelector('[data-act=skip]')?.dataset.q || null; render(); },

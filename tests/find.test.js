@@ -270,3 +270,15 @@ test('the place a row counts is cached until the library changes', async () => {
   lib.billMerchants = [MC.merchant(t.head)];
   assert.equal(MC.countedAs(lib, [t])[t.id].label, 'Bills', 'an answer is seen at once');
 });
+
+test('round 5 review: changing bank words are one merchant, weekly one-price buys are asked, steady dates with changing amounts are asked, more date forms', async () => {
+  const lib = synth([['1111', 'bank', [['2026-08-03', 'STREAMFLIX 4410', -999], ['2026-09-03', 'STREAMFLIX 5521', -999], ['2026-10-03', 'STREAMFLIX 7302', -1099],
+    ['2026-11-02', 'BEAN HOUSE', -525], ['2026-11-09', 'BEAN HOUSE', -525], ['2026-11-16', 'BEAN HOUSE', -525], ['2026-11-23', 'BEAN HOUSE', -525],
+    ['2026-08-20', 'CLOUD GAMES', -1500], ['2026-09-20', 'CLOUD GAMES', -2600], ['2026-10-20', 'CLOUD GAMES', -900]]]]);
+  const by = n => MC.recurringItems(lib).find(i => i.name.toUpperCase().startsWith(n));
+  assert.equal(by('STREAMFLIX').rows.length, 3, 'one merchant'); assert.equal(by('STREAMFLIX').status, 'seen');
+  assert.equal(by('BEAN HOUSE').status, 'unsteady', 'asked'); assert.ok(!MC.recurringMonth(lib, D.day(2026, 11, 1)).paid.some(x => x.i.name.toUpperCase().startsWith('BEAN')), 'not counted');
+  assert.equal(by('CLOUD GAMES').status, 'unsteady');
+  const h = await load(FILES), n = q => MC.findTxns(h, { q }).length;
+  for (const q of ['11-07', 'nov 07', '7 nov', 'Nov 7, 2026', 'klemm november']) assert.equal(n(q), 1, q);
+});
