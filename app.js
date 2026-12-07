@@ -555,7 +555,10 @@ function changedSection(ov, prev) {
   const one = MC.monthObservation(lib, ov).text;
   if (prev == null) return `<p>This is the first month here, so there is nothing to compare yet. ${esc(one)}</p>`;
   const r = MC.compareSpending(lib, ov.month, U.acct || null);
-  if (!r.ok) return `<p>${esc(one)}</p><p class="muted small">${esc(r.text)}</p>`;
+  if (!r.ok) { // one period so far: say what happened, then the one statement that would allow a comparison
+    const gapsNeeded = MC.mergeRanges((r.excluded || []).flatMap(a => a.gaps.filter(g => g[1] < ov.month)));
+    return `<p>${esc(one)}</p><p class="muted small">${gapsNeeded.length ? `To compare with ${monthWord(prev)}, add the statement that covers ${gapsNeeded.map(g => span(g[0], g[1])).join(' and ')}.` : esc(r.text)}</p>`;
+  }
   return `<p><b>${esc(r.headline)}</b> ${esc(r.cause || '')}</p><p class="muted small">${esc(r.text)} ${esc(r.wait || '')}</p>
     <p>${r.evidence ? `<button class="link small" data-act="tx" data-id="${esc(r.evidence.id)}">See why</button> · ` : ''}<button class="link small" data-act="view" data-v="spend">See the full comparison</button>${lib.paydays.length > 1 ? ` · <button class="link small" data-act="view" data-v="paycheck">Compare paychecks</button>` : ''}</p>`;
 }
