@@ -1,0 +1,600 @@
+{
+  "format": "moneychecker.export",
+  "version": 1,
+  "profile": {
+    "name": "Sam"
+  },
+  "exportedOn": "2026-12-04",
+  "accounts": [
+    {
+      "name": "Everyday Checking",
+      "last4": "4821",
+      "type": "checking"
+    }
+  ],
+  "statements": [
+    {
+      "account": "4821",
+      "periodStart": "2026-10-04",
+      "periodEnd": "2026-11-03",
+      "openingCents": 141235,
+      "closingCents": 249886,
+      "rowCount": 25
+    },
+    {
+      "account": "4821",
+      "periodStart": "2026-11-04",
+      "periodEnd": "2026-12-03",
+      "openingCents": 249886,
+      "closingCents": 286117,
+      "rowCount": 30
+    }
+  ],
+  "payrollSource": "ACME CO PAYROLL",
+  "paydays": [
+    "2026-10-16",
+    "2026-10-30",
+    "2026-11-13",
+    "2026-11-27"
+  ],
+  "bills": [
+    "CITY ELECTRIC",
+    "GYM",
+    "PHONE CO",
+    "RENT OAK APTS",
+    "SAFE AUTO INSURANCE",
+    "STREAMFLIX"
+  ],
+  "transactions": [
+    {
+      "id": "4821|2026-10-06|4410|FRESH MART #212#0",
+      "account": "4821",
+      "posted": "2026-10-06",
+      "description": "FRESH MART #212",
+      "amountCents": -4410,
+      "kind": "flexible",
+      "category": "Groceries",
+      "edited": false
+    },
+    {
+      "id": "4821|2026-10-08|6500|PHONE CO#0",
+      "account": "4821",
+      "posted": "2026-10-08",
+      "description": "PHONE CO",
+      "amountCents": -6500,
+      "kind": "bill",
+      "category": null,
+      "edited": false
+    },
+    {
+      "id": "4821|2026-10-09|3100|NOODLE HOUSE#0",
+      "account": "4821",
+      "posted": "2026-10-09",
+      "description": "NOODLE HOUSE",
+      "amountCents": -3100,
+      "kind": "flexible",
+      "category": "Dining",
+      "edited": false
+    },
+    {
+      "id": "4821|2026-10-11|4600|QUICKFUEL#0",
+      "account": "4821",
+      "posted": "2026-10-11",
+      "description": "QUICKFUEL",
+      "amountCents": -4600,
+      "kind": "flexible",
+      "category": "Gas",
+      "edited": false
+    },
+    {
+      "id": "4821|2026-10-14|1280|PHARMACY#0",
+      "account": "4821",
+      "posted": "2026-10-14",
+      "description": "PHARMACY",
+      "amountCents": -1280,
+      "kind": "flexible",
+      "category": "Health",
+      "edited": false
+    },
+    {
+      "id": "4821|2026-10-16|10000|TO SAVINGS 7730#0",
+      "account": "4821",
+      "posted": "2026-10-16",
+      "description": "TO SAVINGS 7730",
+      "amountCents": -10000,
+      "kind": "transfer",
+      "category": null,
+      "edited": false
+    },
+    {
+      "id": "4821|2026-10-16|185000|ACME CO PAYROLL#0",
+      "account": "4821",
+      "posted": "2026-10-16",
+      "description": "ACME CO PAYROLL",
+      "amountCents": 185000,
+      "kind": "paycheck",
+      "category": null,
+      "edited": false
+    },
+    {
+      "id": "4821|2026-10-17|3400|CORNER CAFE#0",
+      "account": "4821",
+      "posted": "2026-10-17",
+      "description": "CORNER CAFE",
+      "amountCents": -3400,
+      "kind": "flexible",
+      "category": "Dining",
+      "edited": false
+    },
+    {
+      "id": "4821|2026-10-18|25000|VISTA CARD AUTOPAY#0",
+      "account": "4821",
+      "posted": "2026-10-18",
+      "description": "VISTA CARD AUTOPAY",
+      "amountCents": -25000,
+      "kind": "debt",
+      "category": null,
+      "edited": false
+    },
+    {
+      "id": "4821|2026-10-18|6130|FRESH MART #212#0",
+      "account": "4821",
+      "posted": "2026-10-18",
+      "description": "FRESH MART #212",
+      "amountCents": -6130,
+      "kind": "flexible",
+      "category": "Groceries",
+      "edited": false
+    },
+    {
+      "id": "4821|2026-10-19|4700|QUICKFUEL#0",
+      "account": "4821",
+      "posted": "2026-10-19",
+      "description": "QUICKFUEL",
+      "amountCents": -4700,
+      "kind": "flexible",
+      "category": "Gas",
+      "edited": false
+    },
+    {
+      "id": "4821|2026-10-20|9100|CITY ELECTRIC#0",
+      "account": "4821",
+      "posted": "2026-10-20",
+      "description": "CITY ELECTRIC",
+      "amountCents": -9100,
+      "kind": "bill",
+      "category": null,
+      "edited": false
+    },
+    {
+      "id": "4821|2026-10-21|4600|NOODLE HOUSE#0",
+      "account": "4821",
+      "posted": "2026-10-21",
+      "description": "NOODLE HOUSE",
+      "amountCents": -4600,
+      "kind": "flexible",
+      "category": "Dining",
+      "edited": false
+    },
+    {
+      "id": "4821|2026-10-22|1599|STREAMFLIX#0",
+      "account": "4821",
+      "posted": "2026-10-22",
+      "description": "STREAMFLIX",
+      "amountCents": -1599,
+      "kind": "bill",
+      "category": null,
+      "edited": false
+    },
+    {
+      "id": "4821|2026-10-23|4120|FITPASS#0",
+      "account": "4821",
+      "posted": "2026-10-23",
+      "description": "FITPASS",
+      "amountCents": -4120,
+      "kind": "flexible",
+      "category": "Other",
+      "edited": false
+    },
+    {
+      "id": "4821|2026-10-24|4200|PIZZA PLACE#0",
+      "account": "4821",
+      "posted": "2026-10-24",
+      "description": "PIZZA PLACE",
+      "amountCents": -4200,
+      "kind": "flexible",
+      "category": "Dining",
+      "edited": false
+    },
+    {
+      "id": "4821|2026-10-25|18000|STUDENT LOAN#0",
+      "account": "4821",
+      "posted": "2026-10-25",
+      "description": "STUDENT LOAN",
+      "amountCents": -18000,
+      "kind": "debt",
+      "category": null,
+      "edited": false
+    },
+    {
+      "id": "4821|2026-10-25|5870|FRESH MART #212#0",
+      "account": "4821",
+      "posted": "2026-10-25",
+      "description": "FRESH MART #212",
+      "amountCents": -5870,
+      "kind": "flexible",
+      "category": "Groceries",
+      "edited": false
+    },
+    {
+      "id": "4821|2026-10-28|3600|TACO STAND#0",
+      "account": "4821",
+      "posted": "2026-10-28",
+      "description": "TACO STAND",
+      "amountCents": -3600,
+      "kind": "flexible",
+      "category": "Dining",
+      "edited": false
+    },
+    {
+      "id": "4821|2026-10-30|10000|TO SAVINGS 7730#0",
+      "account": "4821",
+      "posted": "2026-10-30",
+      "description": "TO SAVINGS 7730",
+      "amountCents": -10000,
+      "kind": "transfer",
+      "category": null,
+      "edited": false
+    },
+    {
+      "id": "4821|2026-10-30|185000|ACME CO PAYROLL#0",
+      "account": "4821",
+      "posted": "2026-10-30",
+      "description": "ACME CO PAYROLL",
+      "amountCents": 185000,
+      "kind": "paycheck",
+      "category": null,
+      "edited": false
+    },
+    {
+      "id": "4821|2026-10-31|2400|CORNER CAFE#0",
+      "account": "4821",
+      "posted": "2026-10-31",
+      "description": "CORNER CAFE",
+      "amountCents": -2400,
+      "kind": "flexible",
+      "category": "Dining",
+      "edited": false
+    },
+    {
+      "id": "4821|2026-11-01|120000|RENT OAK APTS#0",
+      "account": "4821",
+      "posted": "2026-11-01",
+      "description": "RENT OAK APTS",
+      "amountCents": -120000,
+      "kind": "bill",
+      "category": null,
+      "edited": false
+    },
+    {
+      "id": "4821|2026-11-03|3500|GYM#0",
+      "account": "4821",
+      "posted": "2026-11-03",
+      "description": "GYM",
+      "amountCents": -3500,
+      "kind": "bill",
+      "category": null,
+      "edited": false
+    },
+    {
+      "id": "4821|2026-11-03|5240|FRESH MART #212#0",
+      "account": "4821",
+      "posted": "2026-11-03",
+      "description": "FRESH MART #212",
+      "amountCents": -5240,
+      "kind": "flexible",
+      "category": "Groceries",
+      "edited": false
+    },
+    {
+      "id": "4821|2026-11-05|4800|QUICKFUEL#0",
+      "account": "4821",
+      "posted": "2026-11-05",
+      "description": "QUICKFUEL",
+      "amountCents": -4800,
+      "kind": "flexible",
+      "category": "Gas",
+      "edited": false
+    },
+    {
+      "id": "4821|2026-11-07|4000|NOODLE HOUSE#0",
+      "account": "4821",
+      "posted": "2026-11-07",
+      "description": "NOODLE HOUSE",
+      "amountCents": -4000,
+      "kind": "flexible",
+      "category": "Dining",
+      "edited": false
+    },
+    {
+      "id": "4821|2026-11-08|6500|PHONE CO#0",
+      "account": "4821",
+      "posted": "2026-11-08",
+      "description": "PHONE CO",
+      "amountCents": -6500,
+      "kind": "bill",
+      "category": null,
+      "edited": false
+    },
+    {
+      "id": "4821|2026-11-09|3760|FRESH MART #212#0",
+      "account": "4821",
+      "posted": "2026-11-09",
+      "description": "FRESH MART #212",
+      "amountCents": -3760,
+      "kind": "flexible",
+      "category": "Groceries",
+      "edited": false
+    },
+    {
+      "id": "4821|2026-11-10|3850|PHARMACY#0",
+      "account": "4821",
+      "posted": "2026-11-10",
+      "description": "PHARMACY",
+      "amountCents": -3850,
+      "kind": "flexible",
+      "category": "Health",
+      "edited": false
+    },
+    {
+      "id": "4821|2026-11-13|10000|TO SAVINGS 7730#0",
+      "account": "4821",
+      "posted": "2026-11-13",
+      "description": "TO SAVINGS 7730",
+      "amountCents": -10000,
+      "kind": "transfer",
+      "category": null,
+      "edited": false
+    },
+    {
+      "id": "4821|2026-11-13|185000|ACME CO PAYROLL#0",
+      "account": "4821",
+      "posted": "2026-11-13",
+      "description": "ACME CO PAYROLL",
+      "amountCents": 185000,
+      "kind": "paycheck",
+      "category": null,
+      "edited": false
+    },
+    {
+      "id": "4821|2026-11-13|4200|TACO STAND#0",
+      "account": "4821",
+      "posted": "2026-11-13",
+      "description": "TACO STAND",
+      "amountCents": -4200,
+      "kind": "flexible",
+      "category": "Dining",
+      "edited": false
+    },
+    {
+      "id": "4821|2026-11-14|6825|FRESH MART #212#0",
+      "account": "4821",
+      "posted": "2026-11-14",
+      "description": "FRESH MART #212",
+      "amountCents": -6825,
+      "kind": "flexible",
+      "category": "Groceries",
+      "edited": false
+    },
+    {
+      "id": "4821|2026-11-15|14200|SAFE AUTO INSURANCE#0",
+      "account": "4821",
+      "posted": "2026-11-15",
+      "description": "SAFE AUTO INSURANCE",
+      "amountCents": -14200,
+      "kind": "bill",
+      "category": null,
+      "edited": false
+    },
+    {
+      "id": "4821|2026-11-15|2800|CORNER CAFE#0",
+      "account": "4821",
+      "posted": "2026-11-15",
+      "description": "CORNER CAFE",
+      "amountCents": -2800,
+      "kind": "flexible",
+      "category": "Dining",
+      "edited": false
+    },
+    {
+      "id": "4821|2026-11-16|5200|QUICKFUEL#0",
+      "account": "4821",
+      "posted": "2026-11-16",
+      "description": "QUICKFUEL",
+      "amountCents": -5200,
+      "kind": "flexible",
+      "category": "Gas",
+      "edited": false
+    },
+    {
+      "id": "4821|2026-11-18|25000|VISTA CARD AUTOPAY#0",
+      "account": "4821",
+      "posted": "2026-11-18",
+      "description": "VISTA CARD AUTOPAY",
+      "amountCents": -25000,
+      "kind": "debt",
+      "category": null,
+      "edited": false
+    },
+    {
+      "id": "4821|2026-11-18|38640|CORNER AUTO REPAIR#0",
+      "account": "4821",
+      "posted": "2026-11-18",
+      "description": "CORNER AUTO REPAIR",
+      "amountCents": -38640,
+      "kind": "flexible",
+      "category": "Car repair",
+      "edited": false
+    },
+    {
+      "id": "4821|2026-11-19|4175|FRESH MART #212#0",
+      "account": "4821",
+      "posted": "2026-11-19",
+      "description": "FRESH MART #212",
+      "amountCents": -4175,
+      "kind": "flexible",
+      "category": "Groceries",
+      "edited": true
+    },
+    {
+      "id": "4821|2026-11-20|5500|NOODLE HOUSE#0",
+      "account": "4821",
+      "posted": "2026-11-20",
+      "description": "NOODLE HOUSE",
+      "amountCents": -5500,
+      "kind": "flexible",
+      "category": "Dining",
+      "edited": false
+    },
+    {
+      "id": "4821|2026-11-20|9600|CITY ELECTRIC#0",
+      "account": "4821",
+      "posted": "2026-11-20",
+      "description": "CITY ELECTRIC",
+      "amountCents": -9600,
+      "kind": "bill",
+      "category": null,
+      "edited": false
+    },
+    {
+      "id": "4821|2026-11-21|3700|PIZZA PLACE#0",
+      "account": "4821",
+      "posted": "2026-11-21",
+      "description": "PIZZA PLACE",
+      "amountCents": -3700,
+      "kind": "flexible",
+      "category": "Dining",
+      "edited": false
+    },
+    {
+      "id": "4821|2026-11-22|1599|STREAMFLIX#0",
+      "account": "4821",
+      "posted": "2026-11-22",
+      "description": "STREAMFLIX",
+      "amountCents": -1599,
+      "kind": "bill",
+      "category": null,
+      "edited": false
+    },
+    {
+      "id": "4821|2026-11-23|4120|FITPASS#0",
+      "account": "4821",
+      "posted": "2026-11-23",
+      "description": "FITPASS",
+      "amountCents": -4120,
+      "kind": "flexible",
+      "category": "Other",
+      "edited": false
+    },
+    {
+      "id": "4821|2026-11-24|5000|FRESH MART #212#0",
+      "account": "4821",
+      "posted": "2026-11-24",
+      "description": "FRESH MART #212",
+      "amountCents": -5000,
+      "kind": "flexible",
+      "category": "Groceries",
+      "edited": false
+    },
+    {
+      "id": "4821|2026-11-25|18000|STUDENT LOAN#0",
+      "account": "4821",
+      "posted": "2026-11-25",
+      "description": "STUDENT LOAN",
+      "amountCents": -18000,
+      "kind": "debt",
+      "category": null,
+      "edited": false
+    },
+    {
+      "id": "4821|2026-11-26|5000|FAMILY DINER#0",
+      "account": "4821",
+      "posted": "2026-11-26",
+      "description": "FAMILY DINER",
+      "amountCents": -5000,
+      "kind": "flexible",
+      "category": "Dining",
+      "edited": false
+    },
+    {
+      "id": "4821|2026-11-27|10000|TO SAVINGS 7730#0",
+      "account": "4821",
+      "posted": "2026-11-27",
+      "description": "TO SAVINGS 7730",
+      "amountCents": -10000,
+      "kind": "transfer",
+      "category": null,
+      "edited": false
+    },
+    {
+      "id": "4821|2026-11-27|185000|ACME CO PAYROLL#0",
+      "account": "4821",
+      "posted": "2026-11-27",
+      "description": "ACME CO PAYROLL",
+      "amountCents": 185000,
+      "kind": "paycheck",
+      "category": null,
+      "edited": false
+    },
+    {
+      "id": "4821|2026-11-28|5000|FRESH MART #212#0",
+      "account": "4821",
+      "posted": "2026-11-28",
+      "description": "FRESH MART #212",
+      "amountCents": -5000,
+      "kind": "flexible",
+      "category": "Groceries",
+      "edited": false
+    },
+    {
+      "id": "4821|2026-11-29|3800|TACO STAND#0",
+      "account": "4821",
+      "posted": "2026-11-29",
+      "description": "TACO STAND",
+      "amountCents": -3800,
+      "kind": "flexible",
+      "category": "Dining",
+      "edited": false
+    },
+    {
+      "id": "4821|2026-12-01|120000|RENT OAK APTS#0",
+      "account": "4821",
+      "posted": "2026-12-01",
+      "description": "RENT OAK APTS",
+      "amountCents": -120000,
+      "kind": "bill",
+      "category": null,
+      "edited": false
+    },
+    {
+      "id": "4821|2026-12-01|4000|FRESH MART #212#0",
+      "account": "4821",
+      "posted": "2026-12-01",
+      "description": "FRESH MART #212",
+      "amountCents": -4000,
+      "kind": "flexible",
+      "category": "Groceries",
+      "edited": false
+    },
+    {
+      "id": "4821|2026-12-02|4500|QUICKFUEL#0",
+      "account": "4821",
+      "posted": "2026-12-02",
+      "description": "QUICKFUEL",
+      "amountCents": -4500,
+      "kind": "flexible",
+      "category": "Gas",
+      "edited": false
+    }
+  ]
+}

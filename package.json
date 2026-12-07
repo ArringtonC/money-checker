@@ -1,0 +1,14 @@
+{
+  "name": "money-checker",
+  "version": "1.0.0",
+  "description": "Money Checker web app",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  },
+  "author": "",
+  "license": "UNLICENSED",
+  "dependencies": {
+    "pdfjs-dist": "^3.11.174"
+  },
+  "private": true
+}
