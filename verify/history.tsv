@@ -91,3 +91,15 @@ ts	id	event	commit	hash	note	result
 2026-12-07T14:48:09Z	card-payment-compare	run	d2e490c	f5d2f52e3e30c4ae	exit 0, 0.2 s	holds
 2026-12-07T14:48:09Z	card-payment-compare	sync	d2e490c	f5d2f52e3e30c4ae	round 4: UI only in app.js; engine unchanged since round 3 sync except none; check reran green	holds
 2026-12-07T14:48:09Z	card-payment-compare	run	d2e490c	f5d2f52e3e30c4ae	exit 0, 0.2 s	holds
+2026-12-07T15:22:17Z	find-every-line	run	19dd681	fb95eb3f7240a0ea	exit 0, 0.3 s	holds
+2026-12-07T15:22:17Z	find-every-line	sync	19dd681	fb95eb3f7240a0ea	round 5: recurring key and ask rules, search date forms; check reran green	holds
+2026-12-07T15:22:17Z	find-every-line	run	19dd681	fb95eb3f7240a0ea	exit 0, 0.3 s	holds
+2026-12-07T15:22:18Z	recurring-is-a-label	run	19dd681	fb95eb3f7240a0ea	exit 0, 0.3 s	holds
+2026-12-07T15:22:18Z	recurring-is-a-label	sync	19dd681	fb95eb3f7240a0ea	round 5: recurring key and ask rules, search date forms; check reran green	holds
+2026-12-07T15:22:18Z	recurring-is-a-label	run	19dd681	fb95eb3f7240a0ea	exit 0, 0.3 s	holds
+2026-12-07T15:22:19Z	own-number-answers	run	19dd681	fb95eb3f7240a0ea	exit 0, 5.9 s	holds
+2026-12-07T15:22:24Z	own-number-answers	sync	19dd681	fb95eb3f7240a0ea	round 5: recurring key and ask rules, search date forms; check reran green	holds
+2026-12-07T15:22:25Z	own-number-answers	run	19dd681	fb95eb3f7240a0ea	exit 0, 6 s	holds
+2026-12-07T15:22:31Z	card-payment-compare	run	19dd681	fb95eb3f7240a0ea	exit 0, 0.2 s	holds
+2026-12-07T15:22:31Z	card-payment-compare	sync	19dd681	fb95eb3f7240a0ea	round 5: recurring key and ask rules, search date forms; check reran green	holds
+2026-12-07T15:22:31Z	card-payment-compare	run	19dd681	fb95eb3f7240a0ea	exit 0, 0.2 s	holds
