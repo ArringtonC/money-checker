@@ -37,7 +37,7 @@ const U = { view: 'home', notice: null, error: null };
 function resetUI() {
   Object.assign(U, { statementId: null, rowId: null, onlyFlagged: false, fix: null, cyc: null, vs: null, day: null, moved: null, a: null, b: null,
     month: null, acct: '', detail: null, tx: null, lastImport: null, openConn: null, confirmDelete: false, showFile: false, paydayOpen: false,
-    review: false, qnew: null, undo: null, answered: null, walk: null, walkAt: null, ask: false, more: false, filesOpen: false, importResult: null, failed: [], report: null, reviewFrom: null, year: null, cmpPick: null, cmp: null, cmpDaily: false, yearSum: false, find: null });
+    review: false, qnew: null, undo: null, answered: null, walk: null, walkAt: null, ask: false, more: false, filesOpen: false, importResult: null, failed: [], report: null, reviewFrom: null, year: null, cmpPick: null, cmp: null, cmpDaily: false, yearSum: false, find: null, recOpen: null, recWhy: null, recUndo: null });
 }
 resetUI();
 let waitChecked = false; // waiting files are tried again once per page load
@@ -471,7 +471,8 @@ views.month = () => {
   <section class="rsec" id="r-in">${walkGuide(0, ov, sp, qs)}<div class="spread"><h2 class="serif">Money in</h2><b class="rbig">${M.dollars(ov.received)}</b></div>
     <details ${U.detail === 'in' ? 'open' : ''}><summary>${inRows.length ? plural(inRows.length, 'deposit') : 'Nothing came in'}</summary>${txList(inRows)}</details></section>
   <section class="rsec" id="r-bills">${walkGuide(1, ov, sp, qs)}<div class="spread"><h2 class="serif">Bills</h2><b class="rbig">${M.dollars(g.bills.cents)}</b></div>
-    ${g.bills.rows.length ? `<details ${U.detail === 'bills' ? 'open' : ''}><summary>See bills</summary>${txList(byDate(g.bills.rows))}</details>` : `<p class="muted small">No payment is marked as a bill yet.${g.maybeBill.cents ? ` ${M.dollars(g.maybeBill.cents)} may be one: it is in the red slice below.` : ''}</p>`}</section>
+    ${g.bills.rows.length ? `<details ${U.detail === 'bills' ? 'open' : ''}><summary>See bills</summary>${txList(byDate(g.bills.rows))}</details>` : `<p class="muted small">No payment is marked as a bill yet.${g.maybeBill.cents ? ` ${M.dollars(g.maybeBill.cents)} may be one: it is in the red slice below.` : ''}</p>`}
+    ${recLine(ov)}</section>
   <section class="rsec" id="r-spend">${walkGuide(2, ov, sp, qs)}<h2 class="serif">Spending habits</h2>${spendCircle(ov, sp)}${answerResult()}</section>
   <section class="rsec" id="needs">${walkGuide(3, ov, sp, qs)}<h2 class="serif">Questions</h2>
     ${qs.length ? `<p class="muted small">Optional. ${plural(qs.length, 'question')} the statements could not settle. An answer only moves an amount between lines, and your totals stay the same.</p>
@@ -643,7 +644,7 @@ views.reports = () => {
 function openFind(scope, q = '') {
   if (U.view === 'txns' && U.find) { U.find = { ...U.find, q, scope }; U.tx = null; go('txns'); return; } // from a row inside the list: Back returns to the list
   const m = U.month ?? MC.latestMonth(lib);
-  U.find = { q, scope, month: m, year: U.view === 'year' ? U.year : D.year(m), acct: U.view === 'year' ? '' : U.acct || '', from: U.view === 'year' ? 'year' : 'month' }; // the year summary has no account filter
+  U.find = { q, scope, month: m, year: U.view === 'year' ? U.year : D.year(m), acct: U.view === 'year' ? '' : U.acct || '', from: ['year', 'recurring'].includes(U.view) ? U.view : 'month' }; // the year summary has no account filter
   U.tx = null; go('txns');
 }
 const findWhen = f => f.scope === 'month' ? monthWord(f.month) : f.scope === 'year' ? String(f.year) : 'All imported dates';
@@ -681,7 +682,7 @@ views.txns = () => {
   const f = U.find ||= { q: '', scope: 'month', month: U.month ?? MC.latestMonth(lib), year: D.year(MC.latestMonth(lib)), acct: '', from: 'month' };
   const keys = [...new Set(lib.statements.map(s => s.accountKey))], labelOf = k => MC.accountLabel(lib.statements.find(s => s.accountKey === k));
   const home = f.scope === 'year' || f.from === 'year' ? 'year' : 'month';
-  return `<button class="link back" data-act="findBack">‹ ${f.from === 'year' ? esc(String(f.year)) : esc(D.monthName(f.month))}</button>
+  return `<button class="link back" data-act="findBack">‹ ${f.from === 'year' ? esc(String(f.year)) : f.from === 'recurring' ? 'Recurring payments' : esc(D.monthName(f.month))}</button>
   <h1 class="serif">All transactions</h1>
   <div class="findbar">
     <label class="search"><span class="sr">Search transactions</span><input type="search" data-inp="findQ" value="${esc(f.q)}" placeholder="Name, the bank's words, or an amount" autocomplete="off" enterkeyhint="search"></label>
@@ -691,6 +692,60 @@ views.txns = () => {
       <label class="acctsel"><span class="sr">Account</span><select data-chg="findAcct"><option value="">All accounts</option>${keys.map(k => `<option value="${k}" ${k === f.acct ? 'selected' : ''}>${esc(labelOf(k))}</option>`).join('')}</select></label></div>
   </div>
   <div id="findBody">${findBody(f)}</div>`;
+};
+
+// ---------- Recurring payments: a label on rows you can already find. Paid means posted; anything ahead says "Expected around". ----------
+function recLine(ov) {
+  const r = MC.recurringMonth(lib, U.month, U.acct || null), mon = monthWord(U.month);
+  if (!r.items.length) return '';
+  const d = r.changed ? r.total - r.prevTotal : 0;
+  const lead = r.paid.length ? `${plural(r.paid.length, 'payment')} posted in ${mon}: ${M.dollars(r.total)}${d ? `, ${M.dollars(Math.abs(d))} ${d > 0 ? 'more' : 'less'} than the month before` : ''}.` : `No recurring payment posted in ${mon}.`;
+  return `<div class="recline"><p><b>Recurring bills and subscriptions.</b> ${esc(lead)}${r.ask.length ? ` <span class="muted">${plural(r.ask.length, 'charge')} to check.</span>` : ''}</p>
+    <button data-act="view" data-v="recurring">See recurring payments</button></div>`;
+}
+function recRows(rows) { const where = MC.countedAs(lib, rows); return `<ul class="txl">${rows.map(t => findRow(t, where, new Set(rows.map(x => D.year(x.posted))).size > 1)).join('')}</ul>`; }
+function recDetail(i) {
+  const yr = D.year(U.month), py = MC.paidInYear(i, yr);
+  return `<div class="recdetail">
+    <p class="small">${esc(i.word)} · ${esc(i.account)} · last charged ${D.short(i.last.posted)}</p>
+    <p><b>Paid in ${yr}: ${M.dollars(py.cents)}</b> <span class="muted small">· ${plural(py.rows.length, 'charge')} found on your statements</span></p>
+    ${i.perMonth ? `<p class="small">About ${M.dollars(i.perMonth)} a month at this rate.</p>` : ''}
+    ${i.expected && i.status !== 'likely' ? `<p class="small">Expected around ${D.short(i.expected)}${D.year(i.expected) !== yr ? `, ${D.year(i.expected)}` : ''}. <span class="muted">From past charges, not a due date.</span></p>` : ''}
+    ${i.perYear && i.status !== 'likely' ? `<p class="small muted">Estimated yearly cost: ${M.dollars(i.perYear)}. An estimate, not a charge.</p>` : ''}
+    ${recRows(i.rows)}
+    <p><button class="link small" data-act="findMerchant" data-q="${esc(i.name.toLowerCase())}">Find these in All transactions</button></p></div>`;
+}
+function recItem(i, cents, when, list = '') {
+  const id = list + i.key, open = U.recOpen === id; // the same merchant can sit in two lists; each opens on its own
+  return `<li><button class="recrow ${open ? 'on' : ''}" data-act="recOpen" data-v="${esc(id)}" aria-expanded="${open}">
+    <span class="tn"><b>${esc(i.name)}</b><span class="fmeta">${esc(i.word)} · ${esc(i.account)}${when ? ` · ${when}` : ''}</span></span>
+    <span class="tm">${M.dollars(cents)}<span class="chev" aria-hidden="true">${open ? '⌄' : '›'}</span></span></button>${open ? recDetail(i) : ''}</li>`;
+}
+function recAsk(i) {
+  const two = i.status === 'likely', mon = i.rows.map(t => D.short(t.posted)).join(' and ');
+  const q = two ? `${esc(i.name)} charged ${M.dollars(i.cents)} on ${mon}. Does it renew ${esc(i.word.toLowerCase())}?` : `Does this ${M.dollars(i.cents)} ${esc(i.name)} charge renew?`;
+  const btn = (v, l, pri) => `<button ${pri ? 'class="pri"' : ''} data-act="recAnswer" data-k="${esc(i.key)}" data-v="${v}">${l}</button>`;
+  return `<li class="recask"><p>${i.skipped ? '<span class="muted small">You skipped this. </span>' : ''}${q}</p>
+    <div class="row">${two ? btn(i.freq, `Yes, ${esc(i.word.toLowerCase())}`, true) : `${btn('monthly', 'Every month')}${btn('quarterly', 'Every 3 months')}${btn('yearly', 'Every year')}`}${btn('once', 'No, only once')}${i.skipped ? '' : btn('skip', 'Skip')}</div>
+    <details class="raw"><summary>See ${i.rows.length === 1 ? 'the charge' : `the ${i.rows.length} charges`}</summary>${recRows(i.rows)}</details></li>`;
+}
+views.recurring = () => {
+  if (!lib.statements.length) return emptyStart();
+  if (U.month == null) U.month = MC.latestMonth(lib);
+  const r = MC.recurringMonth(lib, U.month, U.acct || null), mon = monthWord(U.month);
+  const done = U.recUndo ? `<div class="answered" role="status"><p><b>${esc(U.recUndo.text)}</b> <button class="link" data-act="recUndo">Undo</button></p></div>` : '';
+  return `<button class="link back" data-act="view" data-v="month">‹ ${esc(D.monthName(U.month))}</button>
+  <h1 class="serif">Recurring payments</h1>
+  <p class="muted small">Bills and subscriptions that repeat on your statements${U.acct ? `, ${esc(MC.accountLabel(lib.statements.find(s => s.accountKey === U.acct)))} only` : ''}. Each one stays in its own spending line, so nothing counts twice.</p>
+  ${done}
+  <section class="rsec"><div class="spread"><h2 class="serif">Paid in ${mon}</h2><b class="rbig">${M.dollars(r.total)}</b></div>
+    ${r.paid.length ? `<ul class="reclist">${r.paid.map(x => recItem(x.i, x.cents, D.short(x.rows[x.rows.length - 1].posted))).join('')}</ul>` : `<p class="muted small">No recurring payment posted in ${mon}.</p>`}</section>
+  ${r.expected.length ? `<section class="rsec"><h2 class="serif">Expected next</h2><p class="muted small">From past charges. A statement shows no due dates, so these are estimates.</p>
+    <ul class="reclist">${r.expected.map(x => recItem(x.i, x.i.cents, `around ${D.short(x.on)}`, 'next:')).join('')}</ul></section>` : ''}
+  ${r.changed ? `<section class="rsec"><h2 class="serif">What changed</h2><p class="serif lead">${esc(r.changed.text)}</p>
+    <ul class="whylist">${r.changed.reasons.map((x, n) => `<li><p>${esc(x.text)} <button class="link small" data-act="recWhy" data-v="${n}" aria-expanded="${U.recWhy === n}">${U.recWhy === n ? 'Hide the charges' : 'See the charges'}</button></p>${U.recWhy === n ? recRows(x.rows) : ''}</li>`).join('')}</ul></section>` : ''}
+  ${r.unsure.length ? `<section class="rsec" id="recask"><h2 class="serif">Not sure yet</h2><p class="muted small">Optional. Your answer only labels these charges. Every one stays in All transactions either way.</p>
+    <ul class="asklist">${r.unsure.map(recAsk).join('')}</ul></section>` : ''}`;
 };
 
 // ---------- Cash minus card debt: the number, the change and the dates first; the balances one tap away ----------
@@ -1234,7 +1289,7 @@ function render() {
   const p = me();
   $('#side').hidden = !p;
   if (p) { $('#profileBtn').textContent = p.name + ' ▾'; $('#profileBtn').setAttribute('aria-label', 'Profile and backup'); $('#profileBtn').title = 'Profile and backup'; }
-  document.querySelectorAll('#side [data-v]').forEach(b => { b.setAttribute('aria-current', b.dataset.v === (['years', 'year', 'files', 'compare', 'statements'].includes(U.view) ? 'home' : ['month', 'patterns', 'paycheck', 'spend', 'txns'].includes(U.view) || (U.review && U.reviewFrom) ? 'reports' : U.view) ? 'page' : 'false'); if (b.id !== 'profileBtn') b.hidden = !!p && !lib.statements.length && b.dataset.v !== 'home'; });
+  document.querySelectorAll('#side [data-v]').forEach(b => { b.setAttribute('aria-current', b.dataset.v === (['years', 'year', 'files', 'compare', 'statements'].includes(U.view) ? 'home' : ['month', 'patterns', 'paycheck', 'spend', 'txns', 'recurring'].includes(U.view) || (U.review && U.reviewFrom) ? 'reports' : U.view) ? 'page' : 'false'); if (b.id !== 'profileBtn') b.hidden = !!p && !lib.statements.length && b.dataset.v !== 'home'; });
   const accBtn = document.querySelector('#side nav [data-v="accounts"]'), nq = p && lib.statements.length ? MC.openQuestions(lib).length : 0;
   if (accBtn) accBtn.textContent = 'Accounts'; // the count lives on Review transactions, so the nav stays quiet
   const msgs = (U.error ? `<div class="error" role="alert">${esc(U.error)}</div>` : '') + (U.notice ? `<div class="notice" role="status">${esc(U.notice)}</div>` : '');
@@ -1252,7 +1307,7 @@ function saveState() { try { history.replaceState({ view: U.view, month: U.month
 let restoring = false;
 window.addEventListener('popstate', e => { const st = e.state; if (!st || !me()) return; restoring = true; Object.assign(U, { month: st.month, acct: st.acct || '', find: st.find ? { ...st.find } : U.find, review: false, reviewFrom: null, tx: null }); go(st.view); restoring = false; });
 function go(view) { if (!restoring && me()) try { history.pushState({ view, month: U.month, acct: U.acct, find: U.find || null }, ''); } catch { /* file: pages may refuse; Back then leaves */ }
-  U.view = view; if (view !== 'home' && view !== 'years') U.notice = null; U.error = null; U.detail = null; U.answered = null; U.qDone = 0; U.qFocus = null; render(); window.scrollTo(0, 0); }
+  U.view = view; if (view !== 'home' && view !== 'years') U.notice = null; U.error = null; U.detail = null; U.answered = null; U.qDone = 0; U.qFocus = null; U.recUndo = null; U.recWhy = null; render(); window.scrollTo(0, 0); }
 function flash(sel) { const el = $(sel); if (!el) return; el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); }
 function setBills(list) { lib.billMerchants = [...new Set(list)].sort(); saveLib(); }
 function confirmPayroll() { const { c, all } = derive(); lib.paydays = [...new Set([...lib.paydays, ...all.filter(t => MC.kind(c, t) === 'paycheck').map(t => t.posted)])].sort((a, b) => a - b); U.cyc = null; saveLib(); }
@@ -1368,9 +1423,16 @@ const act = {
   detail: el => { U.detail = U.detail === el.dataset.v ? null : el.dataset.v; render(); },
   tx: el => { U.tx = el.dataset.id; render(); },
   findOpen: el => openFind(el.dataset.v || 'month'),
+  recOpen: el => { U.recOpen = U.recOpen === el.dataset.v ? null : el.dataset.v; render(); },
+  recWhy: el => { U.recWhy = U.recWhy === +el.dataset.v ? null : +el.dataset.v; render(); },
+  recAnswer: el => { const k = el.dataset.k, v = el.dataset.v, i = MC.recurringItems(lib, U.acct || null).find(x => x.key === k); if (!i) return;
+    const prev = lib.recurring?.[k] ?? null; MC.answerRecurring(lib, k, v); saveLib();
+    const text = v === 'skip' ? `Skipped ${i.name}. Its charges stay in All transactions.` : v === 'once' ? `${i.name} is not recurring. Its charges stay in All transactions.` : `${i.name} renews ${MC.FREQ_WORD[v].toLowerCase()}.`;
+    U.recUndo = { k, prev, text }; U.recOpen = v === 'once' || v === 'skip' ? null : k; render(); },
+  recUndo: () => { const u = U.recUndo; if (!u) return; MC.answerRecurring(lib, u.k, u.prev); saveLib(); U.recUndo = null; render(); },
   findMerchant: el => openFind('all', el.dataset.q),
   findScope: el => { U.find.scope = el.dataset.v; U.tx = null; render(); },
-  findBack: () => { U.tx = null; go(U.find?.from === 'year' ? 'year' : 'month'); },
+  findBack: () => { U.tx = null; go(U.find?.from || 'month'); },
   closeTx: () => { U.tx = null; render(); },
   focusQ: el => { U.qFocus = el.dataset.q; render(); flash('.qcard'); },
   zoom: () => { U.zoomIn = !U.zoomIn; render(); },

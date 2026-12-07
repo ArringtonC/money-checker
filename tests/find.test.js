@@ -111,3 +111,57 @@ test('the card payment: both entries are findable and linked, and it is not coun
   assert.equal(nov.groups.cardBuy.cents, 12500, 'the card purchase counts');
   assert.ok(!nov.groups.everyday.rows.some(t => t.id === pay[0].id) && !nov.groups.debt.rows.some(t => t.id === pay[0].id), 'the payment does not count again');
 });
+
+// ---------- Recurring: built on the same rows ----------
+const NOV = D.day(2026, 11, 1);
+const figures = lib => MC.monthsCovered(lib).map(m => { const o = MC.monthOverview(lib, m); return JSON.stringify([o.received, o.withdrawn, o.spent, o.paidOut, Object.fromEntries(Object.entries(o.groups).map(([k, g]) => [k, g.cents]))]); }).join();
+
+test('the quarterly merchant: two charges at a steady gap, so I ask; search and Recurring hold the same two rows', async () => {
+  const lib = await load(FILES);
+  const r = MC.recurringMonth(lib, NOV), px = r.items.find(i => i.name === 'Pixelpass Anime');
+  assert.equal(px.status, 'likely'); assert.equal(px.word, 'Every 3 months');
+  assert.deepEqual(r.ask.map(i => i.name), ['Pixelpass Anime']);
+  assert.deepEqual(px.rows.map(t => t.id), MC.findTxns(lib, { q: 'pixelpass' }).map(t => t.id));
+  assert.ok(!r.paid.some(x => x.i.key === px.key), 'not counted as recurring until you say so');
+});
+
+test('confirmed quarterly: November $30.58 paid, 2026 $61.16 paid, about $10.19 a month, and no report figure moves', async () => {
+  const lib = await load(FILES), before = figures(lib);
+  const key = MC.recurringItems(lib).find(i => i.name === 'Pixelpass Anime').key;
+  MC.answerRecurring(lib, key, 'quarterly');
+  const r = MC.recurringMonth(lib, NOV), px = r.items.find(i => i.key === key);
+  assert.equal(r.paid.find(x => x.i.key === key).cents, 3058);
+  assert.equal(MC.paidInYear(px, 2026).cents, 6116);
+  assert.equal(MC.paidInYear(px, 2026).rows.length, 2);
+  assert.equal(px.perMonth, 1019); // 3058 / 3, rounded to the cent
+  assert.equal(MC.M.dollars(px.perMonth), '$10.19');
+  assert.equal(D.iso(px.expected), '2027-02-19');
+  assert.ok(r.changed.reasons.some(x => x.text === 'Pixelpass Anime ($30.58, every 3 months) posted in November.'));
+  assert.equal(figures(lib), before, 'recurring is a label: every report figure is the same');
+  MC.answerRecurring(lib, key, null);
+  assert.equal(MC.recurringItems(lib).find(i => i.key === key).status, 'likely', 'Undo puts the question back');
+});
+
+test('Skip keeps both charges findable; "only once" drops it from Recurring but never from the list', async () => {
+  const lib = await load(FILES), key = MC.recurringItems(lib).find(i => i.name === 'Pixelpass Anime').key;
+  MC.answerRecurring(lib, key, 'skip');
+  const r = MC.recurringMonth(lib, NOV);
+  assert.equal(r.ask.length, 0);
+  assert.ok(r.unsure.some(i => i.key === key), 'still shown as not sure');
+  assert.equal(MC.findTxns(lib, { q: 'pixelpass' }).length, 2);
+  MC.answerRecurring(lib, key, 'once');
+  assert.ok(!MC.recurringItems(lib).some(i => i.key === key));
+  assert.equal(MC.findTxns(lib, { q: '30.58' }).length, 2);
+});
+
+test('steady monthly charges are recognised without a question; uneven bills say "Timing varies"; groceries are not recurring', async () => {
+  const lib = await load(FILES), items = MC.recurringItems(lib), by = n => items.find(i => i.name === n);
+  for (const n of ['Riverside Apartments', 'Streambox', 'City Power', 'Ironworks GYM']) { assert.equal(by(n).status, 'seen', n); assert.equal(by(n).word, 'Every month', n); }
+  assert.equal(by('Oakdale Water').word, 'Timing varies');
+  assert.equal(by('Oakdale Water').expected, null, 'no expected date without a steady gap');
+  assert.ok(!by('Green Leaf Grocery') && !by('Corner Cafe'));
+  const r = MC.recurringMonth(lib, NOV);
+  assert.equal(r.total, 135000 + 1599 + 11260 + 3499);
+  assert.ok(r.changed.reasons.some(x => x.text === 'Ironworks GYM went from $29.99 to $34.99.'));
+  assert.deepEqual(r.expected.map(x => [x.i.name, D.iso(x.on)]), [['Riverside Apartments', '2026-12-01'], ['Streambox', '2026-12-12'], ['City Power', '2026-12-14'], ['Ironworks GYM', '2026-12-15']]);
+});

@@ -405,6 +405,18 @@ ol.steps li::before{transition:background .2s ease-out,border-color .2s ease-out
 .tx.fx .td{display:flex;flex-direction:column}
 .gaps{background:var(--flag);color:var(--flag-ink);border-radius:10px;padding:8px 12px;margin:6px 0 10px}
 .gaps summary{cursor:pointer;font-weight:600}.gaps ul{margin:6px 0 2px;padding-left:18px}.gaps li{margin:4px 0}
+/* Recurring payments */
+.recline{margin-top:14px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--paper)}
+.recline p{margin:0 0 10px}
+.reclist{list-style:none;margin:6px 0 0;padding:0}
+.recrow{width:100%;display:flex;justify-content:space-between;align-items:baseline;gap:12px;text-align:left;border:none;border-bottom:1px solid var(--faint);border-radius:0;background:none;padding:10px 2px;color:inherit}
+.recrow.on{background:var(--teal-soft)}
+.recrow .tm{display:flex;gap:6px;align-items:baseline}
+.recdetail{padding:8px 4px 14px;border-bottom:1px solid var(--faint)}
+.recdetail p{margin:4px 0}
+.recask{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:10px 0;background:var(--paper)}
+.recask p{margin:0 0 10px}.recask .row{flex-wrap:wrap;gap:8px}
+.lead{font-size:20px;margin:6px 0 10px}
 </style>
 </head>
 <body>
@@ -425,8 +437,8 @@ ol.steps li::before{transition:background .2s ease-out,border-color .2s ease-out
 <script src="vendor/pdf.min.js"></script>
 <!-- Loaded as a plain script so pdf.js runs without a worker; a worker cannot start from a local file. -->
 <script src="vendor/pdf.worker.min.js"></script>
-<script src="engine.js?v=22"></script>
+<script src="engine.js?v=23"></script>
 <script src="samples.js?v=21"></script>
-<script src="app.js?v=22"></script>
+<script src="app.js?v=23"></script>
 </body>
 </html>

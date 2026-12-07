@@ -1417,10 +1417,91 @@ function findGaps(lib, from, to, account = null) {
   return [...short, ...days];
 }
 
+// ---------- Recurring bills and subscriptions: a label on rows you can already find. It never adds or moves an amount. ----------
+const FREQS = [['weekly', 6, 8, 'Every week'], ['biweekly', 13, 16, 'Every 2 weeks'], ['monthly', 26, 35, 'Every month'], ['quarterly', 84, 98, 'Every 3 months'], ['yearly', 350, 380, 'Every year']];
+const FREQ_WORD = Object.fromEntries(FREQS.map(f => [f[0], f[3]]));
+const FREQ_DAYS = { weekly: 7, biweekly: 14, monthly: 30.44, quarterly: 91.31, yearly: 365.25 };
+const RENEW_WORDS = /SUBSCRIPTION|MEMBERSHIP|QUARTERLY|MONTHLY|ANNUAL|RENEWAL|\bBILL\b|BILL PAY|RENT|INSURANCE|UTILIT|PHONE|ELECTRIC|INTERNET|WATER/;
+/** Money that left for something: the same lines the report counts as spending. Moves, deposits and waiting rows are never recurring. */
+const RECUR_GROUPS = new Set(['bills', 'everyday', 'maybeBill', 'debt', 'cardBuy']);
+/**
+ * Every merchant that repeats, from posted rows only.
+ * seen: 3 or more charges at a steady gap. likely: 2 at a steady gap, so I ask. single: 1 charge whose words say it renews, so I ask.
+ * varies: renewing words but no steady gap. Your answer (lib.recurring[key]) wins over all of these.
+ */
+function recurringItems(lib, account = null) {
+  const ko = keyOf(lib), by = new Map(), all = allTxns(lib).filter(t => !account || ko[t.statementId] === account);
+  const where = countedAs(lib, all);
+  for (const t of all) {
+    if (t.amount >= 0 || !RECUR_GROUPS.has(where[t.id]?.k)) continue;
+    const k = merchant(t.head || t.description);
+    if (!by.has(k)) by.set(k, []);
+    by.get(k).push(t);
+  }
+  const answers = lib.recurring || {}, out = [];
+  for (const [key, rows] of by) {
+    const gaps = rows.slice(1).map((t, i) => t.posted - rows[i].posted).filter(g => g > 0);
+    const steady = gaps.length && gaps.length === rows.length - 1 ? FREQS.find(f => gaps.every(g => g >= f[1] && g <= f[2])) : null;
+    const words = RENEW_WORDS.test(key), said = answers[key];
+    let status = steady ? (rows.length >= 3 ? 'seen' : 'likely') : rows.length === 1 ? (words ? 'single' : null) : words ? 'varies' : null;
+    let freq = steady ? steady[0] : null;
+    if (said === 'once') continue;
+    if (said && said !== 'skip') { status = 'confirmed'; freq = said === 'varies' ? null : said; }
+    if (!status) continue;
+    const last = rows[rows.length - 1], s = lib.statements.find(x => x.id === last.statementId);
+    const every = freq ? FREQ_DAYS[freq] : null;
+    out.push({ key, name: displayName(last.head || last.description).name, rows, status, freq, skipped: said === 'skip',
+      word: freq ? FREQ_WORD[freq] : 'Timing varies', last, cents: -last.amount, account: accountLabel(s),
+      expected: freq && status !== 'single' ? last.posted + Math.round(every) : null,
+      perMonth: freq && ['quarterly', 'yearly'].includes(freq) ? Math.round(-last.amount * 30.44 / every) : null,
+      perYear: freq ? Math.round(-last.amount * 365.25 / every) : null });
+  }
+  return out.sort((a, b) => b.cents - a.cents);
+}
+const sureRecurring = i => ['seen', 'confirmed', 'varies'].includes(i.status);
+/** The recurring view for one month: what posted, what is expected next, what changed against the month before, and what I need to ask. */
+function recurringMonth(lib, month, account = null) {
+  const m0 = D.monthStart(month), m1 = D.monthEnd(m0), items = recurringItems(lib, account);
+  const inMonth = (i, a, b) => i.rows.filter(t => t.posted >= a && t.posted <= b);
+  const sure = items.filter(sureRecurring);
+  const paid = sure.map(i => ({ i, rows: inMonth(i, m0, m1) })).filter(x => x.rows.length).map(x => ({ ...x, cents: x.rows.reduce((n, t) => n - t.amount, 0) }));
+  const covEnd = Math.max(...lib.statements.map(s => s.periodEnd));
+  const expected = sure.filter(i => i.expected != null && i.expected > Math.max(m1, i.last.posted) && i.last.posted <= m1 && i.expected - m1 <= FREQ_DAYS[i.freq] + 5)
+    .map(i => ({ i, on: i.expected, after: i.expected > covEnd })).sort((a, b) => a.on - b.on);
+  // What changed: the month before, over the same recurring merchants. Reasons only from what the rows show.
+  const p0 = D.monthStart(m0 - 1), p1 = m0 - 1, cur = new Map(paid.map(x => [x.i.key, x])), reasons = [];
+  let prevTotal = 0;
+  for (const i of sure) {
+    const a = inMonth(i, p0, p1).reduce((n, t) => n - t.amount, 0), b = cur.get(i.key)?.cents || 0; prevTotal += a;
+    if (a === b) continue;
+    const rows = [...inMonth(i, p0, p1), ...inMonth(i, m0, m1)];
+    const why = a && b ? `${i.name} went from ${M.dollars(a)} to ${M.dollars(b)}.`
+      : b && i.freq && i.freq !== 'monthly' ? `${i.name} (${M.dollars(b)}, ${i.word.toLowerCase()}) posted in ${D.monthName(m0).split(' ')[0]}.`
+      : b ? `${i.name} (${M.dollars(b)}) posted in ${D.monthName(m0).split(' ')[0]} but not the month before.`
+      : `${i.name} (${M.dollars(a)}) posted the month before but not in ${D.monthName(m0).split(' ')[0]}${i.word === 'Timing varies' ? '. Its timing varies' : ''}.`;
+    reasons.push({ i, diff: b - a, text: why, rows });
+  }
+  reasons.sort((x, y) => Math.abs(y.diff) - Math.abs(x.diff));
+  const total = paid.reduce((n, x) => n + x.cents, 0), prevCovered = lib.statements.some(s => s.periodStart <= p0 && s.periodEnd >= p1);
+  const mon = D.monthName(m0).split(' ')[0];
+  const changed = !prevCovered ? null : total === prevTotal ? { text: `Recurring payments were the same as the month before: ${M.dollars(total)}.`, reasons }
+    : { text: `Recurring payments were ${M.dollars(Math.abs(total - prevTotal))} ${total > prevTotal ? 'higher' : 'lower'} in ${mon} than the month before.`, reasons };
+  const ask = items.filter(i => ['likely', 'single'].includes(i.status) && !i.skipped);
+  const unsure = items.filter(i => ['likely', 'single'].includes(i.status));
+  return { month: m0, items, paid, total, prevTotal, expected, changed, ask, unsure };
+}
+/** "PixelPass Anime: $61.16 in 2026, 2 charges." Paid means found on a statement, nothing projected. */
+function paidInYear(item, year) {
+  const rows = item.rows.filter(t => D.year(t.posted) === year);
+  return { rows, cents: rows.reduce((n, t) => n - t.amount, 0) };
+}
+/** Your answer about one merchant. Moves no amount: the report's lines stay as they were. */
+function answerRecurring(lib, key, v) { lib.recurring ||= {}; if (v == null) delete lib.recurring[key]; else lib.recurring[key] = v; }
+
 const MC = { D, M, FLAG_WORDS, LAYOUT, LAYOUTS, ReadError, linesFromItems, readPdf, parseStatement, parseRedstone, parseChase, guessBank, newLibrary, accountLabel, txns, allTxns,
   computedClosing, difference, addStatement, mergeRanges, gaps, coverage, KINDS, KIND_TITLE, merchant, classifier, kind, category,
   suspectedBills, payrollCandidates, buildCycles, containing, dayNumber, totals, categories, rowsInCycle, rowsInMonth, compare,
   monthReport, repeatAcross, transferPairs, moveStatus, rememberedOwn, isOwnRef, payeeWords, payee, titled, displayName, likelyBills, group, isChecked, openQuestions, ACCOUNT_TYPES, accountList, accountName, linkQuestions, linkGroups, linkRows, connections, GROUPS, GROUP_TITLE, monthCoverage, accountStatus, importSummary, monthsCovered, latestMonth,
-  monthOverview, findTxns, countedAs, findGaps, COUNTED, monthObservation, monthPaychecks, standing, balanceAt, compareSpending, investKey, answerOwn, reopenOwn, numberOf, saidNotOwn, answeredNumbers, forgetNumber, numberFits, splitNumber, EXPORT_FORMAT, EXPORT_VERSION, fileName, exportFile, validateExport };
+  monthOverview, findTxns, countedAs, findGaps, COUNTED, recurringItems, recurringMonth, paidInYear, answerRecurring, FREQ_WORD, monthObservation, monthPaychecks, standing, balanceAt, compareSpending, investKey, answerOwn, reopenOwn, numberOf, saidNotOwn, answeredNumbers, forgetNumber, numberFits, splitNumber, EXPORT_FORMAT, EXPORT_VERSION, fileName, exportFile, validateExport };
 if (typeof module !== 'undefined' && module.exports) module.exports = MC; else root.MC = MC;
 })(this);
