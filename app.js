@@ -168,7 +168,7 @@ async function drawPdf(s, t, wrapId) {
   try {
     if (!pdfDocs.has(key)) {
       const bytes = await idb.get(key);
-      if (!bytes) { wrap.innerHTML = '<p class="muted small pad">The PDF copy is not kept in this browser. Import the file again to see it here.</p>'; return; }
+      if (!bytes) { wrap.innerHTML = '<p class="muted small pad">The PDF copy is not kept in this browser. Import the file again to see it here.</p>'; wrap.classList.add('nopdf'); wrap.parentElement?.querySelector('[data-act=zoom]')?.setAttribute('hidden', ''); return; }
       pdfDocs.set(key, pdfjsLib.getDocument({ data: bytes.slice(0), isEvalSupported: false }).promise);
     }
     const page = await (await pdfDocs.get(key)).getPage(t?.page || 1);
@@ -384,7 +384,7 @@ views.year = () => {
   <ul class="months">${ms.map(m => { const ov = MC.monthOverview(lib, m), on = pick?.includes(m);
     return `<li><button class="monthrow ${on ? 'on' : ''}" data-act="${pick ? 'cmpPick' : 'viewMonth'}" data-v="${m}" ${pick ? `aria-pressed="${!!on}"` : ''}>
       <span class="ll">${pick ? `<span class="check" aria-hidden="true">${on ? '✓' : ''}</span>` : FOLDER}<span class="lt"><b class="serif">${monthWord(m)}</b><span class="muted small">${monthSpan(m)}</span></span></span>
-      <span class="la small">In ${M.dollars(ov.received)} · Withdrawn ${M.dollars(ov.withdrawn)}${ov.groups.cardBuy.cents ? ` · Card ${M.dollars(ov.groups.cardBuy.cents)}` : ''}</span>${pick ? '' : chev}</button></li>`; }).join('')}</ul>
+      <span class="la small"><span class="nw">In ${M.dollars(ov.received)}</span> · <span class="nw">Withdrawn ${M.dollars(ov.withdrawn)}</span>${ov.groups.cardBuy.cents ? ` · <span class="nw">Card ${M.dollars(ov.groups.cardBuy.cents)}</span>` : ''}</span>${pick ? '' : chev}</button></li>`; }).join('')}</ul>
   <div class="row monthfoot">${ms.length > 1 && !pick ? '<button data-act="cmpStart">Compare months</button>' : ''}
     <button data-act="yearSum" aria-expanded="${!!U.yearSum}">${U.yearSum ? 'Hide year summary' : 'Year summary'}</button>
     ${pick ? '' : '<button data-act="findOpen" data-v="year">View all transactions</button>'}</div>
@@ -659,7 +659,7 @@ function findRow(t, where, years) {
   return `<li><button class="tx fx ${t.id === U.tx ? 'on' : ''}" data-act="tx" data-id="${esc(t.id)}">
     <span class="td">${D.short(t.posted)}${years ? `<span class="muted small">${D.year(t.posted)}</span>` : ''}</span>
     <span class="tn"><b>${esc(n.name)}</b>${n.confident ? `<span class="to">${esc(t.description)}</span>` : ''}
-      <span class="fmeta">${s ? esc(MC.accountLabel(s)) : ''}${w ? ` · <span class="cat${w.label === 'Needs an answer' ? ' need' : ''}">${esc(w.label)}</span>` : ''}</span></span>
+      <span class="fmeta"><span class="nw">${s ? esc(MC.accountLabel(s)) : ''}${w ? ' ·' : ''}</span>${w ? ` <span class="nw cat${w.label === 'Needs an answer' ? ' need' : ''}">${esc(w.label)}</span>` : ''}</span></span>
     <span class="tm">${M.signed(t.amount)}</span></button></li>`;
 }
 /** The count, the gaps and the rows. Typing in the search box redraws only this part, so the box keeps its focus. */
@@ -672,10 +672,11 @@ function findBody(f) {
       ? `<li>${esc(g.label)}, ${span(g.from, g.to)}: the lines I read differ from the PDF's balance by ${M.dollars(Math.abs(g.cents))}, so a line may be missing. <button class="link" data-act="rows" data-id="${esc(g.statementId)}">Check the statement</button></li>`
       : `<li>${esc(g.label)} has no statement for ${span(g.from, g.to)}.</li>`),
     ...(wait.length ? [`<li>${plural(wait.length, 'file')} did not import, so ${wait.length === 1 ? 'its' : 'their'} transactions are not here. <button class="link" data-act="view" data-v="files">See ${wait.length === 1 ? 'it' : 'them'}</button></li>`] : [])];
+  const gapBox = gapLines.length ? `<details class="gaps"><summary>${plural(gapLines.length, 'gap')} in what I could read</summary><ul>${gapLines.join('')}</ul></details>` : '';
   return `<p class="muted small" role="status">${f.q ? `${plural(rows.length, 'match', 'matches')} of ${plural(all, 'transaction')}` : plural(rows.length, 'transaction')} · ${span(from, to)}</p>
-    ${gapLines.length ? `<details class="gaps"><summary>${plural(gapLines.length, 'gap')} in what I could read</summary><ul>${gapLines.join('')}</ul></details>` : ''}
     ${rows.length ? `<ul class="txl">${rows.map(t => findRow(t, where, years)).join('')}</ul>`
-      : `<p>No transaction matches “${esc(f.q)}” in ${esc(findWhen(f))}${f.acct ? ' for this account' : ''}.</p>${f.scope !== 'all' ? '<p><button data-act="findScope" data-v="all">Search all imported dates</button></p>' : ''}`}`;
+      : `<p>No transaction matches “${esc(f.q)}” in ${esc(findWhen(f))}${f.acct ? ' for this account' : ''}.</p>${f.scope !== 'all' ? '<p><button data-act="findScope" data-v="all">Search all imported dates</button></p>' : ''}`}
+    ${gapBox}`;
 }
 views.txns = () => {
   if (!lib.statements.length) return emptyStart();
@@ -683,12 +684,12 @@ views.txns = () => {
   const keys = [...new Set(lib.statements.map(s => s.accountKey))], labelOf = k => MC.accountLabel(lib.statements.find(s => s.accountKey === k));
   const home = f.scope === 'year' || f.from === 'year' ? 'year' : 'month';
   return `<button class="link back" data-act="findBack">‹ ${f.from === 'year' ? esc(String(f.year)) : f.from === 'recurring' ? 'Recurring payments' : esc(D.monthName(f.month))}</button>
-  <h1 class="serif">All transactions</h1>
+  <h1 class="serif findh">All transactions</h1>
   <div class="findbar">
-    <div class="row searchrow"><label class="search"><span class="sr">Search transactions</span><input type="search" data-inp="findQ" value="${esc(f.q)}" placeholder="Name, the bank's words, or an amount" autocomplete="off" enterkeyhint="search"></label><button class="link" data-act="findClear" ${f.q ? '' : 'hidden'}>Clear</button></div>
-    <div class="row findopts"><div class="row seg" role="group" aria-label="Dates">
-      <button data-act="findScope" data-v="${home}" aria-pressed="${f.scope !== 'all'}">${esc(home === 'year' ? String(f.year) : monthWord(f.month))}</button>
-      <button data-act="findScope" data-v="all" aria-pressed="${f.scope === 'all'}">All imported dates</button></div>
+    <div class="row searchrow"><label class="search"><span class="sr">Search transactions</span><input type="search" data-inp="findQ" value="${esc(f.q)}" placeholder="Name or amount" autocomplete="off" enterkeyhint="search"></label><button class="link" data-act="findClear" ${f.q ? '' : 'hidden'}>Clear</button></div>
+    <div class="row findopts"><label class="acctsel"><span class="sr">Dates</span><select data-chg="findScope">
+        <option value="${home}" ${f.scope !== 'all' ? 'selected' : ''}>${esc(home === 'year' ? String(f.year) : D.monthName(f.month))}</option>
+        <option value="all" ${f.scope === 'all' ? 'selected' : ''}>All imported dates</option></select></label>
       <label class="acctsel"><span class="sr">Account</span><select data-chg="findAcct"><option value="">All accounts</option>${keys.map(k => `<option value="${k}" ${k === f.acct ? 'selected' : ''}>${esc(labelOf(k))}</option>`).join('')}</select></label></div>
   </div>
   <div id="findBody">${findBody(f)}</div>`;
@@ -700,8 +701,8 @@ function recLine(ov) {
   if (!r.items.length) return '';
   const d = r.changed ? r.total - r.prevTotal : 0;
   const lead = r.paid.length ? `${plural(r.paid.length, 'payment')} posted in ${mon}: ${M.dollars(r.total)}${d ? `, ${M.dollars(Math.abs(d))} ${d > 0 ? 'more' : 'less'} than the month before` : ''}.` : `No recurring payment posted in ${mon}.`;
-  return `<div class="recline"><p><b>Recurring bills and subscriptions.</b> ${esc(lead)}${r.ask.length ? ` <span class="muted">${plural(r.ask.length, 'charge')} to check.</span>` : ''}</p>
-    <button data-act="view" data-v="recurring">See recurring payments</button></div>`;
+  return `<div class="recline"><p><b>Recurring bills and subscriptions.</b> ${esc(lead)}</p>
+    <div class="row"><button data-act="view" data-v="recurring">See recurring payments</button>${r.ask.length ? `<button data-act="recAsk">Check ${plural(r.ask.length, 'charge')}</button>` : ''}</div></div>`;
 }
 function recRows(rows) { const where = MC.countedAs(lib, rows); return `<ul class="txl">${rows.map(t => findRow(t, where, new Set(rows.map(x => D.year(x.posted))).size > 1)).join('')}</ul>`; }
 function recDetail(i) {
@@ -1423,12 +1424,13 @@ const act = {
   detail: el => { U.detail = U.detail === el.dataset.v ? null : el.dataset.v; render(); },
   tx: el => { U.tx = el.dataset.id; render(); },
   findOpen: el => openFind(el.dataset.v || 'month'),
+  recAsk: () => { go('recurring'); $('#recask')?.scrollIntoView({ block: 'start' }); },
   recOpen: el => { U.recOpen = U.recOpen === el.dataset.v ? null : el.dataset.v; render(); },
   recWhy: el => { U.recWhy = U.recWhy === +el.dataset.v ? null : +el.dataset.v; render(); },
   recAnswer: el => { const k = el.dataset.k, v = el.dataset.v, i = MC.recurringItems(lib, U.acct || null).find(x => x.key === k); if (!i) return;
     const prev = lib.recurring?.[k] ?? null; MC.answerRecurring(lib, k, v); saveLib();
     const text = v === 'skip' ? `Skipped ${i.name}. Its charges stay in All transactions.` : v === 'once' ? `${i.name} is not recurring. Its charges stay in All transactions.` : `${i.name} renews ${MC.FREQ_WORD[v].toLowerCase()}.`;
-    U.recUndo = { k, prev, text }; U.recOpen = v === 'once' || v === 'skip' ? null : k; render(); },
+    U.recUndo = { k, prev, text }; U.recOpen = v === 'once' || v === 'skip' ? null : k; render(); $('.answered')?.scrollIntoView({ block: 'center' }); },
   recUndo: () => { const u = U.recUndo; if (!u) return; MC.answerRecurring(lib, u.k, u.prev); saveLib(); U.recUndo = null; render(); },
   findMerchant: el => openFind('all', el.dataset.q),
   findScope: el => { U.find.scope = el.dataset.v; U.tx = null; render(); },
@@ -1562,6 +1564,7 @@ const changes = {
   files: el => { const f = [...el.files]; el.value = ''; if (!f.length) return; if (!me()) useProfile('Me'); fromFiles(f); }, // cleared so the same file can be chosen again
   acct: el => { U.acct = el.value; U.detail = null; U.tx = null; render(); },
   findAcct: el => { U.find.acct = el.value; U.tx = null; render(); },
+  findScope: el => { U.find.scope = el.value; U.tx = null; render(); },
   onlyFlagged: el => { U.onlyFlagged = el.checked; render(); },
   vs: el => { U.vs = +el.value; render(); },
   a: el => { U.a = +el.value; if (U.a === U.b) U.b = null; render(); },

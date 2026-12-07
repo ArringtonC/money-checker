@@ -429,6 +429,19 @@ ol.steps li::before{transition:background .2s ease-out,border-color .2s ease-out
   .mnav .icon{min-width:44px;min-height:44px}
   .empty button,.guide button{min-height:44px}
 }
+/* Pass 1 judge: win the list's space back on phones */
+[hidden]{display:none!important}
+.nw{white-space:nowrap}
+.pdfwrap.nopdf{min-height:0!important;height:auto!important}
+input[type=search]::-webkit-search-cancel-button{display:none}
+.findopts{flex-wrap:nowrap}.findopts .acctsel{flex:1;min-width:0}.findopts select{width:100%;min-width:0}
+.recline .row{flex-wrap:wrap;gap:8px}
+@media (max-width:640px){
+  .findh{font-size:28px;margin:2px 0 4px}
+  .findbar{padding:4px 0 8px;gap:8px}
+  .search input{padding:9px 12px;font-size:16px}
+}
+@media (max-width:640px),(pointer:coarse){ .sheet .icon,.icon{min-width:44px;min-height:44px} }
 </style>
 </head>
 <body>
@@ -451,6 +464,6 @@ ol.steps li::before{transition:background .2s ease-out,border-color .2s ease-out
 <script src="vendor/pdf.worker.min.js"></script>
 <script src="engine.js?v=23"></script>
 <script src="samples.js?v=21"></script>
-<script src="app.js?v=24"></script>
+<script src="app.js?v=25"></script>
 </body>
 </html>
