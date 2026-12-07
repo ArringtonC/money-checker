@@ -646,6 +646,7 @@ function openFind(scope, q = '') {
   const m = U.month ?? MC.latestMonth(lib);
   U.find = { q, scope, month: m, year: U.view === 'year' ? U.year : D.year(m), acct: U.view === 'year' ? '' : U.acct || '', from: ['year', 'recurring'].includes(U.view) ? U.view : 'month' }; // the year summary has no account filter
   U.tx = null; go('txns');
+  if (matchMedia('(pointer: fine)').matches) $('[data-inp=findQ]')?.focus(); // phones skip this: the keyboard would cover the list
 }
 const findWhen = f => f.scope === 'month' ? monthWord(f.month) : f.scope === 'year' ? String(f.year) : 'All imported dates';
 /** The dates the list covers: the month or year, cut to the days your statements cover. */
@@ -1020,7 +1021,11 @@ function sheet() {
     <p><b>${M.signed(t.amount)}</b> · ${D.withWeekday(t.posted)} · ${esc(MC.accountLabel(s))}</p>
     <div class="bankline"><span class="muted small">The bank's line</span><p>${esc(D.iso(row.posted).slice(5))} · ${esc(t.description)} · ${M.signed(row.amount)}${row.printedBalance != null ? ` · balance ${M.plain(row.printedBalance)}` : ''}</p></div>
     ${(() => { const w = MC.countedAs(lib, [t])[t.id], tr = /TRANSFER\s+(?:TO|FROM)\s*:\s*X+(\d{4})/i.exec(t.description), q = tr ? `transfer ${tr[1]}` : n.name.toLowerCase();
-      return `<p class="small">${w ? `Counts as <b>${esc(w.label)}</b> in ${monthWord(t.posted)}. ` : ''}<button class="link" data-act="findMerchant" data-q="${esc(q)}">See every “${esc(n.name)}” transaction</button></p>`; })()}
+      const others = MC.findTxns(lib, { q }).filter(x => x.id !== t.id), shown = others.slice(-6); // the most recent other times
+      return `<p class="small">${w ? `Counts as <b>${esc(w.label)}</b> in ${monthWord(t.posted)}.` : ''}</p>
+      <div class="othertimes"><span class="muted small">${others.length ? `${others.length === 1 ? 'One other time' : `${others.length} other times`} on your statements` : 'The only time on your statements'}</span>
+        ${others.length ? `<div class="chips">${shown.map(x => `<button class="chip" data-act="tx" data-id="${esc(x.id)}">${D.short(x.posted)}${D.year(x.posted) !== D.year(t.posted) ? ` ${D.year(x.posted)}` : ''} · ${M.signed(x.amount)}</button>`).join('')}</div>` : ''}
+        <button class="link small" data-act="findMerchant" data-q="${esc(q)}">See ${others.length ? `all ${others.length + 1}` : 'it'} in All transactions</button></div>`; })()}
     ${other && pair.how === 'statements' ? `<div class="pairbox"><b>We found this payment on both statements.</b>
       <div class="pair2"><div><span class="muted small">Left ${esc(MC.accountLabel(stmtOf(pair.out)))}</span><b>${M.dollars(-pair.out.amount)}</b><span>${D.withWeekday(pair.out.posted)}</span><span class="muted small">“${esc(pair.out.description)}”</span></div>
         <div><span class="muted small">Paid to ${esc(MC.accountLabel(stmtOf(pair.in)))}</span><b>${M.dollars(pair.in.amount)}</b><span>${D.withWeekday(pair.in.posted)}</span><span class="muted small">“${esc(pair.in.description)}”</span></div></div>

@@ -460,6 +460,13 @@ mark{background:#f6df8f;color:inherit;border-radius:3px;padding:0 1px}
 .to mark,mark{background:#f2d36b}
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]) mark{background:#e9c75a;color:#1b1a17}}
 :root[data-theme="dark"] mark{background:#e9c75a;color:#1b1a17}
+/* Pass 3: the moment, every other time beside the PDF line */
+.othertimes{border-left:3px solid var(--sage);padding:4px 0 4px 12px;margin:6px 0 12px;display:grid;gap:6px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font-size:13px;font-variant-numeric:tabular-nums;padding:5px 10px;border-radius:999px;border:1px solid var(--line);background:var(--paper)}
+.chip:hover{border-color:var(--teal)}
+@media (pointer:coarse){.chip{min-height:44px;padding:0 12px}}
+.sheet .bankline{transition:background .2s ease}
 </style>
 </head>
 <body>
@@ -482,6 +489,6 @@ mark{background:#f6df8f;color:inherit;border-radius:3px;padding:0 1px}
 <script src="vendor/pdf.worker.min.js"></script>
 <script src="engine.js?v=26"></script>
 <script src="samples.js?v=21"></script>
-<script src="app.js?v=27"></script>
+<script src="app.js?v=28"></script>
 </body>
 </html>
