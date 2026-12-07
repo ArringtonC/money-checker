@@ -751,8 +751,9 @@ views.accounts = () => {
   else {
     html += answerResultAll();
     const kinds = {}; for (const q of qs) kinds[q.kindWord] = (kinds[q.kindWord] || 0) + 1;
-    html += qs.length ? `<section class="reviewcta"><div class="spread"><div><b>I have ${plural(qs.length, 'question')}${(ms => ms.size === 1 ? ` from ${monthWord([...ms][0])}` : '')(new Set(qs.map(q => D.monthStart(q.t.posted))))}: ${Object.entries(kinds).map(([k, n]) => plural(n, k)).join(', ')}.</b></div><button class="pri" data-act="startReview" data-all="1">Review all months</button></div>
-      <ul class="acctlist">${qs.map(q => `<li><div><b>${esc(q.short)}</b>${q.later ? '<span class="muted small">skipped for now</span>' : ''}</div><button data-act="startReview" data-q="${esc(q.id)}">Answer</button></li>`).join('')}</ul></section>`
+    // Accounts first. The questions are one optional row under them; the full list folds away.
+    const cta = qs.length ? `<section class="reviewcta"><div class="spread"><div><b>Review transactions · ${plural(qs.length, 'question')}</b><span class="muted small">Optional. ${Object.entries(kinds).map(([k, n]) => plural(n, k)).join(', ')}.</span></div><button class="pri" data-act="startReview" data-all="1">Review</button></div>
+      <details class="qall" ${U.qall ? 'open' : ''} data-toggle="qall"><summary>See all ${qs.length}</summary><ul class="acctlist">${qs.map(q => `<li><div><b>${esc(q.short)}</b>${q.later ? '<span class="muted small">skipped for now</span>' : ''}</div><button data-act="startReview" data-q="${esc(q.id)}">Answer</button></li>`).join('')}</ul></details></section>`
       : `<p class="muted">Nothing to review. Every transaction is sorted.</p>`;
     html += `<ul class="acctlist">${list.map(a => {
       if (a.imported) {
@@ -767,6 +768,7 @@ views.accounts = () => {
         <button data-act="conn" data-v="${esc(a.ref)}" aria-expanded="${open}">${open ? 'Hide' : 'View payments'}</button>
         ${open ? `<div class="detail wide">${txList([...paid, ...got].flatMap(e => e.rows))}</div>` : ''}</li>`;
     }).join('')}</ul>`;
+    html += cta;
     html += answeredNumbersBox(); // feature: answered account numbers. Cut: delete this line and answeredNumbersBox().
     const moves = conns.filter(e => e.from.startsWith('imp:') && e.to.startsWith('imp:'));
     if (moves.length) html += `<section class="block"><h2 class="serif">Moved between your accounts</h2><ul class="lines">${moves.map(e => { const k = e.from + '>' + e.to;
@@ -1006,6 +1008,7 @@ function render() {
   const msgs = (U.error ? `<div class="error" role="alert">${esc(U.error)}</div>` : '') + (U.notice ? `<div class="notice" role="status">${esc(U.notice)}</div>` : '');
   $('#main').innerHTML = msgs + (p ? (views[U.view] || views.month)() : views.welcome());
   $('#sheet').innerHTML = p ? sheet() : '';
+  document.body.classList.toggle('no-side', !p); // first visit: no side menu, so the page uses the whole width
   document.body.classList.toggle('has-sheet', !!(p && U.tx && $('#sheet').firstElementChild));
   if (p && U.view === 'accounts') { const s = stmt(); if (s) drawPdf(s, MC.txns(lib, s).find(t => t.id === U.rowId), 'pdfWrap'); }
   if (p && U.tx) { const t = txById(U.tx); if (t) drawPdf(stmtOf(t), t, 'sheetPdf'); }

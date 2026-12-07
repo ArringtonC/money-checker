@@ -308,6 +308,13 @@ ol.steps li.done b{color:var(--muted);font-weight:500}
 .howto{text-align:left;max-width:520px;margin:0 auto;font-size:15px}
 .howto summary{color:var(--teal);cursor:pointer;font-weight:600}
 .howto ol{margin:8px 0;padding-left:20px;display:grid;gap:4px}
+
+/* pass 1: structure */
+body.no-side .shell{grid-template-columns:minmax(0,1fr)}
+.welcome{margin:6vh auto 0;width:100%}
+.reviewcta .spread>div{display:grid;gap:2px}
+.qall summary{color:var(--teal);cursor:pointer;font-weight:600;padding:10px 0}
+@media (max-width:760px){button.link{padding-block:12px;margin-block:-12px}}
 </style>
 </head>
 <body>
@@ -327,8 +334,8 @@ ol.steps li.done b{color:var(--muted);font-weight:500}
 <script src="vendor/pdf.min.js"></script>
 <!-- Loaded as a plain script so pdf.js runs without a worker; a worker cannot start from a local file. -->
 <script src="vendor/pdf.worker.min.js"></script>
-<script src="engine.js?v=15"></script>
-<script src="samples.js?v=15"></script>
-<script src="app.js?v=15"></script>
+<script src="engine.js?v=16"></script>
+<script src="samples.js?v=16"></script>
+<script src="app.js?v=16"></script>
 </body>
 </html>
