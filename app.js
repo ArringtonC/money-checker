@@ -1020,12 +1020,7 @@ function sheet() {
     <div class="spread"><h2 class="serif">${esc(title)}</h2><button class="icon" data-act="closeTx" aria-label="Close">✕</button></div>
     <p><b>${M.signed(t.amount)}</b> · ${D.withWeekday(t.posted)} · ${esc(MC.accountLabel(s))}</p>
     <div class="bankline"><span class="muted small">The bank's line</span><p>${esc(D.iso(row.posted).slice(5))} · ${esc(t.description)} · ${M.signed(row.amount)}${row.printedBalance != null ? ` · balance ${M.plain(row.printedBalance)}` : ''}</p></div>
-    ${(() => { const w = MC.countedAs(lib, [t])[t.id], tr = /TRANSFER\s+(?:TO|FROM)\s*:\s*X+(\d{4})/i.exec(t.description), q = tr ? `transfer ${tr[1]}` : n.name.toLowerCase();
-      const others = MC.findTxns(lib, { q }).filter(x => x.id !== t.id), shown = others.slice(-6); // the most recent other times
-      return `<p class="small">${w ? `Counts as <b>${esc(w.label)}</b> in ${monthWord(t.posted)}.` : ''}</p>
-      <div class="othertimes"><span class="muted small">${others.length ? `${others.length === 1 ? 'One other time' : `${others.length} other times`} on your statements` : 'The only time on your statements'}</span>
-        ${others.length ? `<div class="chips">${shown.map(x => `<button class="chip" data-act="tx" data-id="${esc(x.id)}">${D.short(x.posted)}${D.year(x.posted) !== D.year(t.posted) ? ` ${D.year(x.posted)}` : ''} · ${M.signed(x.amount)}</button>`).join('')}</div>` : ''}
-        <button class="link small" data-act="findMerchant" data-q="${esc(q)}">See ${others.length ? `all ${others.length + 1}` : 'it'} in All transactions</button></div>`; })()}
+    <p class="small">${(() => { const w = MC.countedAs(lib, [t])[t.id]; return w ? `Counts as <b>${esc(w.label)}</b> in ${monthWord(t.posted)}.` : ''; })()}</p>
     ${other && pair.how === 'statements' ? `<div class="pairbox"><b>We found this payment on both statements.</b>
       <div class="pair2"><div><span class="muted small">Left ${esc(MC.accountLabel(stmtOf(pair.out)))}</span><b>${M.dollars(-pair.out.amount)}</b><span>${D.withWeekday(pair.out.posted)}</span><span class="muted small">“${esc(pair.out.description)}”</span></div>
         <div><span class="muted small">Paid to ${esc(MC.accountLabel(stmtOf(pair.in)))}</span><b>${M.dollars(pair.in.amount)}</b><span>${D.withWeekday(pair.in.posted)}</span><span class="muted small">“${esc(pair.in.description)}”</span></div></div>
@@ -1042,6 +1037,11 @@ function sheet() {
     <div class="pdfwrap tall" id="sheetPdf"><p class="muted small pad">Loading the PDF…</p></div>
     <button class="link small" data-act="zoom">${U.zoomIn ? 'Fit the whole line' : 'Zoom in to read'}</button>
     <div class="spread small"><span class="muted">PDF page ${t.page} · ${period(s)}</span><button class="link" data-act="reviewRow" data-id="${esc(t.id)}" data-s="${esc(s.id)}">Open the whole statement</button></div>
+    ${(() => { const w = MC.countedAs(lib, [t])[t.id], tr = /TRANSFER\s+(?:TO|FROM)\s*:\s*X+(\d{4})/i.exec(t.description), q = tr ? `transfer ${tr[1]}` : n.name.toLowerCase();
+      const others = MC.findTxns(lib, { q }).filter(x => x.id !== t.id), shown = others.slice(-6); // the most recent other times
+      return `<div class="othertimes"><span class="muted small">${others.length ? `${others.length === 1 ? 'One other time' : `${others.length} other times`} on your statements` : 'The only time on your statements'}</span>
+        ${others.length ? `<div class="chips">${shown.map(x => `<button class="chip" data-act="tx" data-id="${esc(x.id)}">${D.short(x.posted)}${D.year(x.posted) !== D.year(t.posted) ? ` ${D.year(x.posted)}` : ''} · ${M.signed(x.amount)}</button>`).join('')}</div>` : ''}
+        <button class="link small" data-act="findMerchant" data-q="${esc(q)}">See ${others.length ? `all ${others.length + 1}` : 'it'} in All transactions</button></div>`; })()}
   </aside>`;
 }
 
