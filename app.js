@@ -243,7 +243,9 @@ function guideSteps() {
   return [
     { k: 'add', label: 'Add your statements', done: lib.statements.length > 0 },
     { k: 'month', label: 'Open your latest month', help: 'Money in, money out, and where it went.', done: !!g.month, act: last != null ? `<button class="pri" data-act="viewMonth" data-v="${last}">Open ${monthWord(last)}</button>` : '' },
-    ...(months.length > 1 ? [{ k: 'compare', label: 'Compare spending with the month before', help: 'The same days of both months, side by side.', done: !!g.compare, act: `<button class="pri" data-act="guideCompare" data-v="${last}">Compare ${monthWord(last)}</button>` }] : []),
+    // Only a month that can be compared: the same days of the month before must be on a statement.
+    ...((cm => cm != null ? [{ k: 'compare', label: 'Compare spending with the month before', help: 'The same days of both months, side by side.', done: !!g.compare, act: `<button class="pri" data-act="guideCompare" data-v="${cm}">Compare ${monthWord(cm)}</button>` }] : [])
+      (months.slice().reverse().find(m => MC.compareSpending(lib, m).ok))),
     { k: 'review', label: 'Answer a few questions (optional)', help: 'When a statement can\'t tell where money went, I ask. Your totals never change.', done: !!g.review || !nq, act: nq ? `<button class="pri" data-act="startReview" data-all="1">Answer questions</button>` : '' },
   ];
 }
@@ -273,7 +275,7 @@ function emptyStart() {
       <p class="muted small">Money Checker reads Redstone Federal Credit Union and Chase credit card statements today. From another bank, add the PDF anyway. It waits in your folder until it can be read.</p></details>
     <div class="dropzone"><b>Drop PDFs here</b>${fileButton('Choose files', 'pri')}</div>
     <p class="muted small">Use the PDFs from your bank's website. I read them in this browser. They are never sent anywhere.</p>
-    ${window.MC_SAMPLES ? `<p class="small">Just looking? <button class="link" data-act="samples" data-v="cu">Try it with a made-up statement</button></p>` : ''}
+    ${window.MC_SAMPLES ? `<p class="small">Just looking? <button class="link" data-act="samples" data-v="cu">Try it with made-up statements</button></p>` : ''}
   </section>`;
 }
 /** One entry per PDF file (a file can hold several accounts). */
@@ -845,7 +847,7 @@ views.statements = () => {
   const byFile = new Map();
   for (const s of lib.statements) { const k = s.pdfKey || s.id; if (!byFile.has(k)) byFile.set(k, []); byFile.get(k).push(s); }
   return `<h1 class="serif">Statements</h1>
-  <div class="row">${fileButton('Add a bank statement PDF')}${!lib.statements.length && window.MC_SAMPLES ? '<button data-act="samples" data-v="cu">Try a made-up statement</button>' : ''}</div>
+  <div class="row">${fileButton('Add a bank statement PDF')}${!lib.statements.length && window.MC_SAMPLES ? '<button data-act="samples" data-v="cu">Try made-up statements</button>' : ''}</div>
   ${[...byFile.values()].reverse().map(st => { const sum = MC.importSummary(lib, st);
     return `<section class="block"><div class="spread"><h2 class="serif">${esc(sum.institution)} · ${span(sum.start, sum.end)}, ${D.year(sum.end)}</h2>
       <span class="row"><button data-act="openPdf" data-id="${esc(st[0].id)}">Open the PDF</button><button data-act="viewMonth" data-v="${sum.latestMonth}">See ${monthWord(sum.latestMonth)}</button></span></div>

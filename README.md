@@ -31,5 +31,5 @@ Scanned PDFs and pictures of statements can't be read. Download the statement PD
 
 - Plain HTML and JavaScript, no build step. Open `index.html`, or serve the folder.
 - Tests: `npm install && npm test`. They use the made-up statements in `fixtures/`.
-- `tools/` writes the made-up fixture PDFs; `tools/make-samples.js` rebuilds `samples.js` for the "Try it with a made-up statement" button.
+- `tools/` writes the made-up fixture PDFs; `tools/make-samples.js` rebuilds `samples.js` for the "Try it with made-up statements" button.
 - `vendor/` holds pdf.js 3.11.174 (Apache-2.0, see `vendor/pdfjs-LICENSE`).
