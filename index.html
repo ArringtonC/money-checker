@@ -360,6 +360,14 @@ ol.steps li::before{transition:background .2s ease-out,border-color .2s ease-out
 .stand .rows .a{font-weight:700;font-variant-numeric:tabular-nums;text-align:right}
 .stand .rows .d{grid-column:1/-1;font-size:12px;color:var(--muted)}
 .stand>button.link{justify-self:start}
+
+/* monthly report */
+.overview-box{background:var(--teal-soft);border-radius:14px;padding:18px 20px;display:grid;gap:8px}
+.overview-box p.serif{font-size:22px;line-height:1.35;margin:0}
+.rsec{display:grid;gap:10px;border-top:1px solid var(--line);padding-top:18px}
+.rsec h2{font-size:24px;margin:0}
+.found-list{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.found-list li{line-height:1.45}
 </style>
 </head>
 <body>
@@ -368,6 +376,7 @@ ol.steps li::before{transition:background .2s ease-out,border-color .2s ease-out
     <div class="brand">Money Checker</div>
     <nav aria-label="Sections">
       <button data-act="view" data-v="home">Statements</button>
+      <button data-act="view" data-v="reports">Reports</button>
       <button data-act="view" data-v="accounts">Accounts</button>
     </nav>
     <div class="who"><button id="profileBtn" data-act="view" data-v="profile"></button></div>
@@ -379,8 +388,8 @@ ol.steps li::before{transition:background .2s ease-out,border-color .2s ease-out
 <script src="vendor/pdf.min.js"></script>
 <!-- Loaded as a plain script so pdf.js runs without a worker; a worker cannot start from a local file. -->
 <script src="vendor/pdf.worker.min.js"></script>
-<script src="engine.js?v=19"></script>
-<script src="samples.js?v=19"></script>
-<script src="app.js?v=19"></script>
+<script src="engine.js?v=20"></script>
+<script src="samples.js?v=20"></script>
+<script src="app.js?v=20"></script>
 </body>
 </html>

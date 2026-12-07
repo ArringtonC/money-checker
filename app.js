@@ -144,9 +144,12 @@ function importBox() {
   const bad = st.filter(s => !MC.accountStatus(lib, s).ok);
   const found = MC.transferPairs(lib).confirmed.filter(p => p.how === 'statements' && (r.ids.includes(p.in.statementId) || r.ids.includes(p.out.statementId)));
   const last = months[months.length - 1];
-  const head = !st.length ? (r.total === 1 ? "This statement didn't import" : "These statements didn't import") : r.total > 1 || w.length ? `${r.ok} of ${plural(r.total, 'statement')} imported` : 'Statement imported';
+  const cov = U.view === 'month' && U.month != null ? MC.monthCoverage(lib, U.month) : null, others = months.filter(m => m !== U.month);
+  const head = !st.length ? (r.total === 1 ? "This statement didn't import" : "These statements didn't import")
+    : cov ? `Your ${monthWord(U.month)} report is ready${cov.to != null && cov.to < D.monthEnd(U.month) ? ` through ${D.short(cov.to)}` : ''}.${others.length ? ` ${others.map(monthWord).join(' and ')} ${others.length === 1 ? 'was' : 'were'} updated too.` : ''}`
+    : r.total > 1 || w.length ? `${r.ok} of ${plural(r.total, 'statement')} imported` : 'Statement imported';
   return `<section class="importbox" role="status"><div class="spread"><b>${head}</b><button class="link small" data-act="closeImportBox">Close</button></div>
-    ${st.length ? `<p>Your ${esc(banks.join(' and '))} ${st.length === 1 ? 'account is' : 'accounts are'} ready. ${bad.length ? `<span class="flagbg">${plural(bad.length, 'account')} ${bad.length === 1 ? 'does' : 'do'} not add up to the PDF yet.</span>` : `${st.length === 1 ? 'The balance matches' : 'Every balance matches'} the PDF.`} You can open ${months.map(monthWord).join(months.length > 2 ? ', ' : ' or ').replace(/, ([^,]*)$/, ', or $1')}.</p>` : ''}
+    ${st.length ? `<p>${cov && r.total > 1 ? `${r.ok} of ${plural(r.total, 'statement')} imported. ` : ''}Your ${esc(banks.join(' and '))} ${st.length === 1 ? 'account is' : 'accounts are'} ready. ${bad.length ? `<span class="flagbg">${plural(bad.length, 'account')} ${bad.length === 1 ? 'does' : 'do'} not add up to the PDF yet.</span>` : `${st.length === 1 ? 'The balance matches' : 'Every balance matches'} the PDF.`} You can open ${months.map(monthWord).join(months.length > 2 ? ', ' : ' or ').replace(/, ([^,]*)$/, ', or $1')}.</p>` : ''}
     ${found.map(p => `<p class="foundpay"><b>We found this payment on both statements:</b> ${M.dollars(-p.out.amount)} from ${esc(MC.accountLabel(stmtOf(p.out)))}. <button class="link" data-act="tx" data-id="${esc(p.out.id)}">See both</button></p>`).join('')}
     ${w.map(x => `<p class="pending"><b>1 ${esc(waitTitle(x).toLowerCase())} didn't import.</b> ${esc(WAIT_SHORT[x.code] || WAIT_SHORT.unreadable)} Nothing was added from this file: 0 transactions. <button class="link" data-act="view" data-v="files">See it</button></p>`).join('')}
     ${!st.length ? `<div class="row"><button class="pri" data-act="startSample">Try a sample</button>${fileButton('Add another PDF', '')}</div><p class="muted small">You can tell us about this file if you like: <button class="link" data-act="view" data-v="files">Report this file</button>. It is optional.</p>`
@@ -449,8 +452,9 @@ views.month = () => {
   const nq = MC.openQuestions(lib, U.month).length;
   U.year = D.year(U.month);
   markStep('month');
-  return `${back('year', String(U.year))}
-  ${importBox() || guideBox()}
+  const mon = monthWord(U.month), qs = MC.openQuestions(lib, U.month);
+  return `${back('reports', 'Reports')}
+  ${importBox()}
   <header class="mhead">
     <div class="mnav">
       <button class="icon" data-act="month" data-v="${prev ?? ''}" ${prev == null ? 'disabled' : ''} aria-label="Previous month">‹</button>
@@ -459,10 +463,11 @@ views.month = () => {
     </div>
     <label class="acctsel"><span class="sr">Account</span><select data-chg="acct"><option value="">All accounts</option>${keys.map(k => `<option value="${k}" ${k === U.acct ? 'selected' : ''}>${esc(labelOf(k))}</option>`).join('')}</select></label>
   </header>
-  <div class="covwrap">${cov.line ? `<p class="cov">${esc(cov.line)}</p>` : `<p class="cov">${cov.from == null ? esc(cov.text) : `${span(cov.from, cov.to)} covered`}${cov.from != null && !cov.full ? ` <span class="muted">· ${days} of ${daysIn(U.month)} days</span>` : ''}</p>`}
-    <p class="muted small">Source ${files.length === 1 ? 'statement' : 'statements'}: ${files.map(f => `<button class="link" data-act="openPdf" data-id="${esc(f.st[0].id)}">${esc(f.name)}</button>`).join(', ')}</p></div>
+  <div class="covwrap"><p class="muted small">Monthly report · ${cov.line ? esc(cov.line) : cov.from == null ? esc(cov.text) : `${span(cov.from, cov.to)}${cov.full ? '' : ` · ${days} of ${daysIn(U.month)} days`}`}</p></div>
+  ${reportOverview(ov, qs)}
+  <section class="rsec"><h2 class="serif">What I found</h2>${foundSection(ov, files)}</section>
+  <section class="rsec"><h2 class="serif">Where your money went</h2>
   ${ov.pending.length ? `<p class="pending">${ov.pending.map(p => esc(p.label)).join(', ')} ${ov.pending.length === 1 ? 'does' : 'do'} not add up to the PDF yet, so these figures may be off. <button class="link" data-act="rows" data-id="${esc(ov.pending[0].id)}">See why</button></p>` : ''}
-  ${answerResult()}
   <ul class="lines totals">
     ${line('in', 'Money in', ov.received, inRows.length ? plural(inRows.length, 'deposit') : 'Nothing came in', inRows)}
     ${inParts.map(([k, label]) => line(k, label, g[k].cents, '', g[k].rows, 'subline')).join('')}
@@ -476,9 +481,14 @@ views.month = () => {
     ${g.cardCredit.rows.length ? line('cardCredit', 'Card credits', g.cardCredit.cents, 'Statement credits and refunds · not a payment from you', byDate(g.cardCredit.rows)) : ''}
     ${g.cardPay.rows.length && U.acct ? line('cardPay', 'Payments to this card', g.cardPay.cents, '', byDate(g.cardPay.rows)) : ''}
   </ul>
-  ${standingMonth(ov)}
+  <p class="muted small">Tap a line to see the transactions behind it, and tap a transaction to see its line on the PDF.</p></section>
+  <section class="rsec"><h2 class="serif">What changed</h2>${changedSection(ov, prev)}</section>
+  <section class="rsec"><h2 class="serif">How your accounts connect</h2>${connectSection(ov)}${standingMonth(ov)}</section>
+  <section class="rsec" id="needs"><h2 class="serif">What needs your input</h2>
+    ${answerResult()}
+    ${qs.length ? `<p class="muted small">${plural(qs.length, 'question')} the statements could not settle. Optional: an answer only moves an amount between lines, and your totals stay the same.</p>${questionCard(qs, `Your ${mon} report`)}` : `<p>Nothing. Every amount in ${mon} is sorted.</p>`}</section>
   <div class="row monthfoot">
-    ${prev != null ? `<button class="pri" data-act="view" data-v="spend">Compare spending</button>` : ''}
+    ${prev != null ? `<button data-act="view" data-v="spend">Compare spending</button>` : ''}
     ${nq ? `<button data-act="startReview">Review ${monthWord(U.month)} <span class="count">${nq}</span></button>` : ''}
     <button data-act="view" data-v="patterns">Explore patterns</button>
   </div>`;
@@ -520,6 +530,56 @@ function whyList(l, r) {
   return `<ul class="whylist">${shown.map(m => `<li><div class="wh"><b>${esc(m.name)}</b><span class="wd">${signedDollars(m.diff)}</span></div>
     <ul class="entries">${m.rows.map(entry).join('')}</ul></li>`).join('')}</ul>${ms.length > shown.length ? `<p class="muted small">${plural(ms.length - shown.length, 'more name')} with smaller changes.</p>` : ''}`;
 }
+
+// ---------- The monthly report: one finding first, then what was found, where money went, what changed, how accounts connect, what needs you ----------
+function reportOverview(ov, qs) {
+  const g = ov.groups, cov = ov.coverage, when = cov.from == null ? '' : cov.full ? ` in ${monthWord(ov.month)}` : ` from ${D.short(cov.from)} to ${D.short(cov.to)}`;
+  const parts = [['bills', 'Bills'], ['everyday', 'Everyday purchases'], ['cash', 'Cash withdrawals'], ['debt', 'Debt payments'], ['cardBuy', 'Card purchases'], ['maybeBill', 'A payment that may be a bill'], ['fees', 'Bank fees']].filter(([k]) => g[k].cents).sort((a, b) => g[b[0]].cents - g[a[0]].cents);
+  const top = parts[0], waitCents = qs.reduce((n, q) => n + Math.abs(q.cents || 0), 0);
+  // A payment that may be a bill is named, so the headline says what it is, not what it is waiting for.
+  const maybe = top && top[0] === 'maybeBill' ? MC.likelyBills(lib, g.maybeBill.rows)[0] : null;
+  const lead = !top ? '' : maybe ? ` ${maybe.name} took the most: ${M.dollars(g.maybeBill.cents)}. It may be a bill; you can say below.` : ` ${top[1]} took the most: ${M.dollars(g[top[0]].cents)}.`;
+  return `<section class="overview-box"><p class="serif">You received ${M.dollars(ov.received)} and spent ${M.dollars(ov.spent)}${when}.${lead}</p>
+    ${top ? `<button class="link small" data-act="detail" data-v="${top[0]}">See why</button>` : ''}
+    ${qs.length ? `<p class="small">${plural(qs.length, 'amount')} still ${qs.length === 1 ? 'needs' : 'need'} your answer. <button class="link" data-act="jump" data-v="needs">See what</button></p>` : ''}</section>`;
+}
+function foundSection(ov, files) {
+  const cov = ov.coverage, status = k => { const s = lib.statements.filter(x => x.accountKey === k && x.periodStart <= D.monthEnd(ov.month) && x.periodEnd >= ov.month); return s.every(x => MC.accountStatus(lib, x).ok) ? 'balances match the PDF' : 'does not add up to the PDF yet'; };
+  const missing = waiting();
+  return `<ul class="found-list">${cov.accounts.filter(a => a.ranges.length).map(a => `<li><b>${esc(a.label)}</b> <span class="muted small">${esc(a.ranges.map(r => span(r[0], r[1])).join(' and '))} · ${status(a.key)}</span></li>`).join('')}</ul>
+    ${cov.accounts.filter(a => !a.ranges.length).map(a => `<p class="muted small">${esc(a.label)} has no statement for ${monthWord(ov.month)}.</p>`).join('')}
+    ${missing.map(w => `<p class="pending small">${esc(waitTitle(w))} didn't import, so it is not in this report. <button class="link" data-act="view" data-v="files">See it</button></p>`).join('')}
+    <p class="muted small">From ${files.map(f => `<button class="link" data-act="openPdf" data-id="${esc(f.st[0].id)}">${esc(f.name)}</button>`).join(', ')}.</p>`;
+}
+function changedSection(ov, prev) {
+  const one = MC.monthObservation(lib, ov).text;
+  if (prev == null) return `<p>This is the first month here, so there is nothing to compare yet. ${esc(one)}</p>`;
+  const r = MC.compareSpending(lib, ov.month, U.acct || null);
+  if (!r.ok) return `<p>${esc(one)}</p><p class="muted small">${esc(r.text)}</p>`;
+  return `<p><b>${esc(r.headline)}</b> ${esc(r.cause || '')}</p><p class="muted small">${esc(r.text)} ${esc(r.wait || '')}</p>
+    <p>${r.evidence ? `<button class="link small" data-act="tx" data-id="${esc(r.evidence.id)}">See why</button> · ` : ''}<button class="link small" data-act="view" data-v="spend">See the full comparison</button>${lib.paydays.length > 1 ? ` · <button class="link small" data-act="view" data-v="paycheck">Compare paychecks</button>` : ''}</p>`;
+}
+function connectSection(ov) {
+  const m0 = ov.month, m1 = D.monthEnd(m0), inM = t => t.posted >= m0 && t.posted <= m1, ko = ov.keyOf, mine = t => !U.acct || ko[t.statementId] === U.acct;
+  const pairs = MC.transferPairs(lib).confirmed.filter(p => inM(p.out) && (mine(p.out) || mine(p.in)));
+  const ms = MC.moveStatus(lib), oneSide = MC.allTxns(lib).filter(t => inM(t) && mine(t) && t.amount < 0 && ms[t.id] && ms[t.id].how !== 'matched');
+  const lab = t => esc(MC.accountLabel(stmtOf(t)));
+  const lines = [...pairs.map(p => p.how === 'statements'
+      ? `We found the same ${M.dollars(-p.out.amount)} payment in ${lab(p.out)} and on your ${lab(p.in)}. <button class="link small" data-act="tx" data-id="${esc(p.out.id)}">See both entries</button>`
+      : `${M.dollars(-p.out.amount)} moved from ${lab(p.out)} to ${lab(p.in)} on ${D.short(p.out.posted)}. <button class="link small" data-act="tx" data-id="${esc(p.out.id)}">See both entries</button>`),
+    ...oneSide.map(t => `${M.dollars(-t.amount)} went to ${esc(MC.accountName(lib, ms[t.id].to))} on ${D.short(t.posted)}. Its statement is not here, so only this side is seen. <button class="link small" data-act="tx" data-id="${esc(t.id)}">See the entry</button>`)];
+  if (!lines.length) return `<p>No money moved between your accounts in ${monthWord(m0)}.</p>`;
+  const show = U.detail === 'connect' ? lines : lines.slice(0, 3);
+  return `<ul class="found-list">${show.map(l => `<li>${l}</li>`).join('')}</ul>${lines.length > 3 ? `<button class="link small" data-act="detail" data-v="connect">${U.detail === 'connect' ? 'Show fewer' : `Show all ${lines.length}`}</button>` : ''}`;
+}
+/** Reports: every month, newest first, grouped by year. */
+views.reports = () => {
+  if (!lib.statements.length) return emptyStart();
+  return `<h1 class="serif">Reports</h1>
+  ${yearsOf().map(y => `<h2 class="serif">${y}</h2><ul class="months">${monthsOf(y).map(m => { const ov = MC.monthOverview(lib, m);
+    return `<li><button class="monthrow" data-act="viewMonth" data-v="${m}"><span class="ll">${FOLDER}<span class="lt"><b class="serif">${monthWord(m)}</b><span class="muted small">${monthSpan(m)}</span></span></span>
+      <span class="la small">Spent ${M.dollars(ov.spent)}</span>${chev}</button></li>`; }).join('')}</ul>`).join('')}`;
+};
 
 // ---------- Cash minus card debt: the number, the change and the dates first; the balances one tap away ----------
 const wholeDollars = c => '$' + M.plain(Math.round(Math.abs(c) / 100) * 100).replace(/\.00$/, '');
@@ -701,7 +761,7 @@ function questionCard(qs, heading) {
       + b('others', q.dir === 'out' ? 'Someone else or a payment' : 'Someone else');
   }
   return `<section class="qcard" aria-label="Questions">
-    <div class="spread small"><span class="muted">${esc(heading)}</span><span class="muted">${qs.length} left in ${U.reviewMonth != null ? monthWord(U.reviewMonth) : 'all months'}${skipped ? ` · ${skipped} skipped` : ''}</span></div>
+    <div class="spread small"><span class="muted">${esc(heading)}</span><span class="muted">${qs.length} left in ${(r => r != null ? monthWord(r) : 'all months')(U.reviewMonth ?? (U.view === 'month' ? U.month : null))}${skipped ? ` · ${skipped} skipped` : ''}</span></div>
     <h2 class="serif">${esc(q.title)}</h2>
     <p class="muted small">${esc(q.sub)}</p>
     <div class="row">${buttons}</div>
@@ -1060,7 +1120,7 @@ function render() {
   const p = me();
   $('#side').hidden = !p;
   if (p) { $('#profileBtn').textContent = p.name + ' ▾'; $('#profileBtn').setAttribute('aria-label', 'Profile and backup'); $('#profileBtn').title = 'Profile and backup'; }
-  document.querySelectorAll('#side [data-v]').forEach(b => { b.setAttribute('aria-current', b.dataset.v === (['years', 'year', 'files', 'compare', 'month', 'patterns', 'paycheck', 'statements'].includes(U.view) || (U.review && U.reviewFrom) ? 'home' : U.view) ? 'page' : 'false'); if (b.id !== 'profileBtn') b.hidden = !!p && !lib.statements.length && b.dataset.v !== 'home'; });
+  document.querySelectorAll('#side [data-v]').forEach(b => { b.setAttribute('aria-current', b.dataset.v === (['years', 'year', 'files', 'compare', 'statements'].includes(U.view) ? 'home' : ['month', 'patterns', 'paycheck', 'spend'].includes(U.view) || (U.review && U.reviewFrom) ? 'reports' : U.view) ? 'page' : 'false'); if (b.id !== 'profileBtn') b.hidden = !!p && !lib.statements.length && b.dataset.v !== 'home'; });
   const accBtn = document.querySelector('#side nav [data-v="accounts"]'), nq = p && lib.statements.length ? MC.openQuestions(lib).length : 0;
   if (accBtn) accBtn.textContent = 'Accounts'; // the count lives on Review transactions, so the nav stays quiet
   const msgs = (U.error ? `<div class="error" role="alert">${esc(U.error)}</div>` : '') + (U.notice ? `<div class="notice" role="status">${esc(U.notice)}</div>` : '');
@@ -1083,7 +1143,9 @@ function setBills(list) { lib.billMerchants = [...new Set(list)].sort(); saveLib
 function confirmPayroll() { const { c, all } = derive(); lib.paydays = [...new Set([...lib.paydays, ...all.filter(t => MC.kind(c, t) === 'paycheck').map(t => t.posted)])].sort((a, b) => a - b); U.cyc = null; saveLib(); }
 
 // ---------- answering questions ----------
-const findQ = id => MC.openQuestions(lib).find(q => q.id === id);
+// The question as it was shown: a month's question lists only that month's transfers, so the answer covers only those.
+const shownMonth = () => U.review ? U.reviewMonth : U.view === 'month' ? U.month : null;
+const findQ = id => MC.openQuestions(lib, shownMonth()).find(q => q.id === id) || MC.openQuestions(lib).find(q => q.id === id);
 /** Keeps what the month looked like before an answer, so the screen can show what moved and Undo can put it back. */
 function before(q) {
   // On My month the answer is judged in the month on screen; in Review, in the month the transaction posted.
@@ -1213,6 +1275,7 @@ const act = {
     U.answered = { ...U.answered, thisTime: null, remember: 'Only this payment. I will ask about the next one.' }; saveLib(); render(); },
   billAll: () => { const b = U.answered?.billAll; if (!b) return; setBills([...lib.billMerchants, b.m]); U.answered = { ...U.answered, billAll: null, remember: `Every ${b.name} payment counts as a bill.` }; render(); },
   qyes: el => { U.qyes = el.dataset.q; U.qnew = MC.accountList(lib).some(a => a.type === 'card') ? null : el.dataset.q; render(); },
+  jump: el => document.getElementById(el.dataset.v)?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
   hideGuide: () => { lib.guide = { ...(lib.guide || {}), hidden: true }; saveLib(); render(); },
   guideCompare: el => { U.month = +el.dataset.v; U.acct = ''; go('spend'); },
   startReview: el => { markStep('review'); if (U.view !== 'accounts') U.reviewFrom = U.view; U.reviewMonth = el?.dataset?.month ? +el.dataset.month : el?.dataset?.all || !['month', 'patterns'].includes(U.view) ? null : U.month; U.review = true; U.view = 'accounts'; U.qFocus = el?.dataset?.q || null; U.answered = null; U.qDone = 0; render(); window.scrollTo(0, 0); },
