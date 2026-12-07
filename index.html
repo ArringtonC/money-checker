@@ -368,6 +368,31 @@ ol.steps li::before{transition:background .2s ease-out,border-color .2s ease-out
 .rsec h2{font-size:24px;margin:0}
 .found-list{list-style:none;margin:0;padding:0;display:grid;gap:8px}
 .found-list li{line-height:1.45}
+
+/* report, approved order: circle, walkthrough, one question */
+.byline{display:flex;justify-content:space-between;align-items:baseline;margin:0}
+.rbig{font-family:var(--serif);font-size:28px;font-weight:600}
+.rsec details>summary{color:var(--teal);cursor:pointer;font-weight:600;padding:4px 0}
+.more>summary{list-style:none;display:flex;align-items:center;gap:8px}
+.more>summary h2{font-size:20px;color:var(--teal)}
+.more>summary::before{content:'›';color:var(--teal);font-size:22px;transition:transform .15s}
+.more[open]>summary::before{transform:rotate(90deg)}
+.more h3{font-size:16px;margin:14px 0 4px}
+.ringwrap{display:flex;align-items:center;gap:28px;flex-wrap:wrap}
+.ring{position:relative;width:190px;flex:none}
+.ring svg{display:block;width:100%;transform:rotate(-90deg)}
+.ring circle{cursor:pointer}
+.ring .center{position:absolute;inset:0;display:grid;align-content:center;justify-items:center;text-align:center;pointer-events:none}
+.ring .center b{font-size:24px}
+.keys{flex:1 1 220px;display:grid}
+.key{width:100%;border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;padding:12px 2px;display:flex;justify-content:space-between;gap:10px;font-size:15px}
+.key.red b,.key.red span{color:var(--bad)}
+.dot{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:8px;vertical-align:-1px}
+.walk{background:var(--teal-soft);border-left:3px solid var(--teal);border-radius:8px;padding:12px 14px;display:grid;gap:6px}
+.walk p{margin:0}
+.askwrap{position:fixed;inset:0;background:rgba(20,32,28,.45);display:grid;place-items:center;padding:16px;z-index:30}
+.askbox{background:var(--bg);border-radius:16px;padding:14px;width:min(460px,100%);max-height:90vh;overflow:auto;display:grid;gap:8px}
+@media (max-width:540px){.ringwrap{flex-direction:column;align-items:stretch}.ring{align-self:center;width:180px}}
 </style>
 </head>
 <body>
@@ -388,8 +413,8 @@ ol.steps li::before{transition:background .2s ease-out,border-color .2s ease-out
 <script src="vendor/pdf.min.js"></script>
 <!-- Loaded as a plain script so pdf.js runs without a worker; a worker cannot start from a local file. -->
 <script src="vendor/pdf.worker.min.js"></script>
-<script src="engine.js?v=20"></script>
-<script src="samples.js?v=20"></script>
-<script src="app.js?v=20"></script>
+<script src="engine.js?v=21"></script>
+<script src="samples.js?v=21"></script>
+<script src="app.js?v=21"></script>
 </body>
 </html>

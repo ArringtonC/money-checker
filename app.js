@@ -37,7 +37,7 @@ const U = { view: 'home', notice: null, error: null };
 function resetUI() {
   Object.assign(U, { statementId: null, rowId: null, onlyFlagged: false, fix: null, cyc: null, vs: null, day: null, moved: null, a: null, b: null,
     month: null, acct: '', detail: null, tx: null, lastImport: null, openConn: null, confirmDelete: false, showFile: false, paydayOpen: false,
-    review: false, qnew: null, undo: null, answered: null, filesOpen: false, importResult: null, failed: [], report: null, reviewFrom: null, year: null, cmpPick: null, cmp: null, cmpDaily: false, yearSum: false });
+    review: false, qnew: null, undo: null, answered: null, walk: null, walkAt: null, ask: false, more: false, filesOpen: false, importResult: null, failed: [], report: null, reviewFrom: null, year: null, cmpPick: null, cmp: null, cmpDaily: false, yearSum: false });
 }
 resetUI();
 let waitChecked = false; // waiting files are tried again once per page load
@@ -452,9 +452,10 @@ views.month = () => {
   const nq = MC.openQuestions(lib, U.month).length;
   U.year = D.year(U.month);
   markStep('month');
-  const mon = monthWord(U.month), qs = MC.openQuestions(lib, U.month);
+  const mon = monthWord(U.month), qs = MC.openQuestions(lib, U.month), sp = spendParts(ov);
   return `${back('reports', 'Reports')}
   ${importBox()}
+  <p class="byline"><b>${esc(me().name)}</b><span class="muted small">Money Checker</span></p>
   <header class="mhead">
     <div class="mnav">
       <button class="icon" data-act="month" data-v="${prev ?? ''}" ${prev == null ? 'disabled' : ''} aria-label="Previous month">‹</button>
@@ -464,29 +465,37 @@ views.month = () => {
     <label class="acctsel"><span class="sr">Account</span><select data-chg="acct"><option value="">All accounts</option>${keys.map(k => `<option value="${k}" ${k === U.acct ? 'selected' : ''}>${esc(labelOf(k))}</option>`).join('')}</select></label>
   </header>
   <div class="covwrap"><p class="muted small">Monthly report · ${cov.line ? esc(cov.line) : cov.from == null ? esc(cov.text) : `${span(cov.from, cov.to)}${cov.full ? '' : ` · ${days} of ${daysIn(U.month)} days`}`}</p></div>
-  ${reportOverview(ov, qs)}
-  <section class="rsec"><h2 class="serif">What I found</h2>${foundSection(ov, files)}</section>
-  <section class="rsec"><h2 class="serif">Where your money went</h2>
-  ${ov.pending.length ? `<p class="pending">${ov.pending.map(p => esc(p.label)).join(', ')} ${ov.pending.length === 1 ? 'does' : 'do'} not add up to the PDF yet, so these figures may be off. <button class="link" data-act="rows" data-id="${esc(ov.pending[0].id)}">See why</button></p>` : ''}
-  <ul class="lines totals">
-    ${line('in', 'Money in', ov.received, inRows.length ? plural(inRows.length, 'deposit') : 'Nothing came in', inRows)}
-    ${inParts.map(([k, label]) => line(k, label, g[k].cents, '', g[k].rows, 'subline')).join('')}
-    ${line('out', 'Withdrawn from bank accounts', ov.withdrawn, outRows.length ? plural(outRows.length, 'withdrawal') : 'Nothing went out', outRows)}
-    ${line('paid', 'Paid outside my accounts', ov.paidOut, '', paidRows, 'subline')}
-    ${paidParts.map(([k, label]) => line(k, label, g[k].cents, '', g[k].rows, 'subline sub2')).join('')}
-    ${movedOutRows.length || (!U.acct && g.moved.rows.length) ? line('moved', 'Moved between my accounts', ov.movedOut, '', U.acct ? movedOutRows : g.moved.rows, 'subline') : ''}
-    ${g.unknownOut.cents ? line('unknownOut', 'Destination unknown', g.unknownOut.cents, '', g.unknownOut.rows, 'subline') : ''}
-    ${U.acct && ov.movedIn ? line('movedIn', 'Moved in from my other accounts', ov.movedIn, '', g.moved.rows.filter(t => t.amount > 0)) : ''}
-    ${g.cardBuy.rows.length ? line('cardBuy', 'Card purchases', g.cardBuy.cents, `${plural(g.cardBuy.rows.length, 'purchase')} · not withdrawn from a bank account`, byDate(g.cardBuy.rows)) : ''}
-    ${g.cardCredit.rows.length ? line('cardCredit', 'Card credits', g.cardCredit.cents, 'Statement credits and refunds · not a payment from you', byDate(g.cardCredit.rows)) : ''}
-    ${g.cardPay.rows.length && U.acct ? line('cardPay', 'Payments to this card', g.cardPay.cents, '', byDate(g.cardPay.rows)) : ''}
-  </ul>
-  <p class="muted small">Tap a line to see the transactions behind it, and tap a transaction to see its line on the PDF.</p></section>
-  <section class="rsec"><h2 class="serif">What changed</h2>${changedSection(ov, prev)}</section>
-  <section class="rsec"><h2 class="serif">How your accounts connect</h2>${connectSection(ov)}${standingMonth(ov)}</section>
-  <section class="rsec" id="needs"><h2 class="serif">What needs your input</h2>
-    ${answerResult()}
-    ${qs.length ? `<p class="muted small">${plural(qs.length, 'question')} the statements could not settle. Optional: an answer only moves an amount between lines, and your totals stay the same.</p>${questionCard(qs, `Your ${mon} report`)}` : `<p>Nothing. Every amount in ${mon} is sorted.</p>`}</section>
+  ${reportOverview(ov, qs, sp)}
+  ${U.walk == null ? `<p><button data-act="walk" data-v="${U.walkAt ?? 0}">${U.walkAt != null ? `Continue the walkthrough (${U.walkAt + 1} of 4)` : 'Walk me through my report'}</button></p>` : ''}
+  <section class="rsec" id="r-in">${walkGuide(0, ov, sp, qs)}<div class="spread"><h2 class="serif">Money in</h2><b class="rbig">${M.dollars(ov.received)}</b></div>
+    <details ${U.detail === 'in' ? 'open' : ''}><summary>${inRows.length ? plural(inRows.length, 'deposit') : 'Nothing came in'}</summary>${txList(inRows)}</details></section>
+  <section class="rsec" id="r-bills">${walkGuide(1, ov, sp, qs)}<div class="spread"><h2 class="serif">Bills</h2><b class="rbig">${M.dollars(g.bills.cents)}</b></div>
+    ${g.bills.rows.length ? `<details ${U.detail === 'bills' ? 'open' : ''}><summary>See bills</summary>${txList(byDate(g.bills.rows))}</details>` : `<p class="muted small">No payment is marked as a bill yet.${g.maybeBill.cents ? ` ${M.dollars(g.maybeBill.cents)} may be one: it is in the red slice below.` : ''}</p>`}</section>
+  <section class="rsec" id="r-spend">${walkGuide(2, ov, sp, qs)}<h2 class="serif">Spending habits</h2>${spendCircle(ov, sp)}${answerResult()}</section>
+  <section class="rsec" id="needs">${walkGuide(3, ov, sp, qs)}<h2 class="serif">Questions</h2>
+    ${qs.length ? `<p class="muted small">Optional. ${plural(qs.length, 'question')} the statements could not settle. An answer only moves an amount between lines, and your totals stay the same.</p>
+      ${U.detail === 'qs' ? questionCard(qs, `Your ${mon} report`) : `<button data-act="detail" data-v="qs">Review ${plural(qs.length, 'question')}</button>`}` : `<p>Nothing. Every amount in ${mon} is sorted.</p>`}</section>
+  <details class="rsec more" ${U.more ? 'open' : ''} data-toggle="more"><summary><h2 class="serif">Accounts, balances and changes</h2></summary>
+    <h3>What I found</h3>${foundSection(ov, files)}
+    <h3>Every amount</h3>
+    ${ov.pending.length ? `<p class="pending">${ov.pending.map(p => esc(p.label)).join(', ')} ${ov.pending.length === 1 ? 'does' : 'do'} not add up to the PDF yet, so these figures may be off. <button class="link" data-act="rows" data-id="${esc(ov.pending[0].id)}">See why</button></p>` : ''}
+    <ul class="lines totals">
+      ${line('in', 'Money in', ov.received, inRows.length ? plural(inRows.length, 'deposit') : 'Nothing came in', inRows)}
+      ${inParts.map(([k, label]) => line(k, label, g[k].cents, '', g[k].rows, 'subline')).join('')}
+      ${line('out', 'Withdrawn from bank accounts', ov.withdrawn, outRows.length ? plural(outRows.length, 'withdrawal') : 'Nothing went out', outRows)}
+      ${line('paid', 'Paid outside my accounts', ov.paidOut, '', paidRows, 'subline')}
+      ${paidParts.map(([k, label]) => line(k, label, g[k].cents, '', g[k].rows, 'subline sub2')).join('')}
+      ${movedOutRows.length || (!U.acct && g.moved.rows.length) ? line('moved', 'Moved between my accounts', ov.movedOut, '', U.acct ? movedOutRows : g.moved.rows, 'subline') : ''}
+      ${g.unknownOut.cents ? line('unknownOut', 'Destination unknown', g.unknownOut.cents, '', g.unknownOut.rows, 'subline') : ''}
+      ${U.acct && ov.movedIn ? line('movedIn', 'Moved in from my other accounts', ov.movedIn, '', g.moved.rows.filter(t => t.amount > 0)) : ''}
+      ${g.cardBuy.rows.length ? line('cardBuy', 'Card purchases', g.cardBuy.cents, `${plural(g.cardBuy.rows.length, 'purchase')} · not withdrawn from a bank account`, byDate(g.cardBuy.rows)) : ''}
+      ${g.cardCredit.rows.length ? line('cardCredit', 'Card credits', g.cardCredit.cents, 'Statement credits and refunds · not a payment from you', byDate(g.cardCredit.rows)) : ''}
+      ${g.cardPay.rows.length && U.acct ? line('cardPay', 'Payments to this card', g.cardPay.cents, '', byDate(g.cardPay.rows)) : ''}
+    </ul>
+    <h3>What changed</h3>${changedSection(ov, prev)}
+    <h3>How your accounts connect</h3>${connectSection(ov)}${standingMonth(ov)}
+  </details>
+  ${askOverlay(qs)}
   <div class="row monthfoot">
     ${prev != null ? `<button data-act="view" data-v="spend">Compare spending</button>` : ''}
     ${nq ? `<button data-act="startReview">Review ${monthWord(U.month)} <span class="count">${nq}</span></button>` : ''}
@@ -532,16 +541,60 @@ function whyList(l, r) {
 }
 
 // ---------- The monthly report: one finding first, then what was found, where money went, what changed, how accounts connect, what needs you ----------
-function reportOverview(ov, qs) {
-  const g = ov.groups, cov = ov.coverage, when = cov.from == null ? '' : cov.full ? ` in ${monthWord(ov.month)}` : ` from ${D.short(cov.from)} to ${D.short(cov.to)}`;
-  const parts = [['bills', 'Bills'], ['everyday', 'Everyday purchases'], ['cash', 'Cash withdrawals'], ['debt', 'Debt payments'], ['cardBuy', 'Card purchases'], ['maybeBill', 'A payment that may be a bill'], ['fees', 'Bank fees']].filter(([k]) => g[k].cents).sort((a, b) => g[b[0]].cents - g[a[0]].cents);
-  const top = parts[0], waitCents = qs.reduce((n, q) => n + Math.abs(q.cents || 0), 0);
-  // A payment that may be a bill is named, so the headline says what it is, not what it is waiting for.
-  const maybe = top && top[0] === 'maybeBill' ? MC.likelyBills(lib, g.maybeBill.rows)[0] : null;
-  const lead = !top ? '' : maybe ? ` ${maybe.name} took the most: ${M.dollars(g.maybeBill.cents)}. It may be a bill; you can say below.` : ` ${top[1]} took the most: ${M.dollars(g[top[0]].cents)}.`;
-  return `<section class="overview-box"><p class="serif">You received ${M.dollars(ov.received)} and spent ${M.dollars(ov.spent)}${when}.${lead}</p>
-    ${top ? `<button class="link small" data-act="detail" data-v="${top[0]}">See why</button>` : ''}
-    ${qs.length ? `<p class="small">${plural(qs.length, 'amount')} still ${qs.length === 1 ? 'needs' : 'need'} your answer. <button class="link" data-act="jump" data-v="needs">See what</button></p>` : ''}</section>`;
+/** What spending is made of, for the circle. "Needs an answer" is money that surely left as spending but whose category is open;
+ * a possible move between your own accounts is not here, it stays out of spending until the statements show more. */
+function spendParts(ov) {
+  const g = ov.groups;
+  const parts = [['bills', 'Bills', '#2f6f5e'], ['everyday', 'Everyday purchases', '#b8935a'], ['cash', 'Cash withdrawals', '#6b7f99'], ['debt', 'Debt payments', '#8a6fa8'],
+    ['cardBuy', 'Card purchases', '#4f97a3'], ['fees', 'Bank fees', '#a19a8f']].map(([k, label, color]) => ({ k, label, color, cents: g[k].cents, rows: g[k].rows }));
+  const needRows = [...g.maybeBill.rows, ...g.unsorted.rows];
+  parts.push({ k: 'needs', label: 'Needs an answer', color: 'var(--bad)', cents: g.maybeBill.cents + g.unsorted.cents, rows: needRows, red: true });
+  const list = parts.filter(p => p.cents > 0);
+  return { list, total: list.reduce((n, p) => n + p.cents, 0), needs: list.find(p => p.red) || null };
+}
+function reportOverview(ov, qs, sp) {
+  const cov = ov.coverage, when = cov.from == null ? '' : cov.full ? ` in ${monthWord(ov.month)}` : ` from ${D.short(cov.from)} to ${D.short(cov.to)}`;
+  const spentRows = sp.list.flatMap(p => p.rows).filter(t => t.amount < 0), big = spentRows.slice().sort((a, b) => a.amount - b.amount)[0];
+  return `<section class="overview-box"><p class="serif">You received ${M.dollars(ov.received)} and spent ${M.dollars(sp.total)}${when}.${big ? ` Your largest payment was ${M.dollars(-big.amount)} to ${esc(nameOf(big))}.` : ''}</p>
+    ${sp.needs ? `<p class="small">${M.dollars(sp.needs.cents)} of that still needs a category. It is the red slice below.</p>` : ''}</section>`;
+}
+function spendCircle(ov, sp) {
+  if (!sp.total) return `<p class="muted">No spending in these days.</p>`;
+  let at = 0;
+  const slices = sp.list.map(p => { const size = p.cents / sp.total * 100, gap = sp.list.length > 1 ? 0.8 : 0;
+    const c = `<circle cx="50" cy="50" r="40" pathLength="100" fill="none" stroke="${p.color}" stroke-width="14" stroke-dasharray="${Math.max(size - gap, 0.4)} ${100 - Math.max(size - gap, 0.4)}" stroke-dashoffset="${-at}" data-act="${p.red ? 'ask' : 'detail'}" data-v="${p.red ? '' : 'sp-' + p.k}" tabindex="-1"><title>${esc(p.label)} ${M.dollars(p.cents)}</title></circle>`;
+    at += size; return c; }).join('');
+  const groceries = sp.list.find(p => p.k === 'everyday');
+  return `<p class="small">${groceries ? `Everyday purchases came to ${M.dollars(groceries.cents)} across ${plural(groceries.rows.length, 'purchase')}.` : ''}</p>
+    <div class="ringwrap"><div class="ring"><svg viewBox="0 0 100 100" role="img" aria-label="Spending by category. Use the category buttons for details.">${slices}</svg>
+      <div class="center"><b class="serif">${M.dollars(sp.total)}</b><span class="muted small">total spent</span></div></div>
+      <div class="keys">${sp.list.map(p => `<button class="key ${p.red ? 'red' : ''}" data-act="${p.red ? 'ask' : 'detail'}" data-v="${p.red ? '' : 'sp-' + p.k}" aria-expanded="${U.detail === 'sp-' + p.k}">
+        <span><i class="dot" style="background:${p.color}"></i>${esc(p.label)}</span><b>${M.dollars(p.cents)} ›</b></button>
+        ${U.detail === 'sp-' + p.k ? `<div class="detail">${txList(p.rows.slice().sort((a, b) => a.posted - b.posted))}</div>` : ''}`).join('')}</div></div>`;
+}
+/** The first question about money in the red slice, asked on its own over the report. */
+function askOverlay(qs) {
+  if (!U.ask) return '';
+  const sp = spendParts(MC.monthOverview(lib, U.month, U.acct || null)), ids = new Set(sp.needs ? sp.needs.rows.map(t => t.id) : []);
+  const q = qs.find(x => x.rows.some(t => ids.has(t.id)));
+  if (!q) { U.ask = false; return ''; }
+  return `<div class="askwrap" role="dialog" aria-modal="true" aria-label="A question about the red slice"><div class="askbox">
+    <div class="spread"><span class="muted small">${D.monthName(U.month)} · Needs an answer</span><button class="icon" data-act="askClose" aria-label="Close">✕</button></div>
+    ${questionCard([q], 'One question')}</div></div>`;
+}
+const WALK_TO = ['r-in', 'r-bills', 'r-spend', 'needs'];
+/** A scripted guide through this month's report, from this month's figures. Exit keeps the step, so you can come back to it. */
+function walkGuide(i, ov, sp, qs) {
+  if (U.walk !== i) return '';
+  const g = ov.groups, ins = [...g.income.rows, ...g.unknownIn.rows], bills = g.bills.rows, ev = sp.list.find(p => p.k === 'everyday'), top = sp.list.filter(p => !p.red).sort((a, b) => b.cents - a.cents)[0];
+  const text = [
+    ins.length ? `You received ${M.dollars(ov.received)} in ${plural(ins.length, 'deposit')}. Open “${plural(ins.length, 'deposit')}” to check each date.` : 'No money came in on these days.',
+    bills.length ? `Your bills came to ${M.dollars(g.bills.cents)}: ${bills.slice(0, 3).map(t => `${nameOf(t)} ${M.dollars(-t.amount)}`).join(', ')}${bills.length > 3 ? ' and more' : ''}. Open “See bills” for the dates.` : `No payment is marked as a bill yet.${g.maybeBill.cents ? ` ${M.dollars(g.maybeBill.cents)} may be one; it is in the red slice.` : ''}`,
+    `You spent ${M.dollars(sp.total)}. ${top ? `${top.label} ${/s$/.test(top.label) ? 'were' : 'was'} the largest part, ${M.dollars(top.cents)}${top.k === 'everyday' && ev ? ` across ${plural(ev.rows.length, 'purchase')}` : ''}.` : ''} Tap a category to see what went into it.`,
+    sp.needs ? `The red slice is ${M.dollars(sp.needs.cents)} that still needs a category. Tap it to choose, or finish and come back later.` : `Every payment is sorted. Spending is ${M.dollars(sp.total)}.`,
+  ][i];
+  return `<aside class="walk" aria-live="polite"><span class="muted small">Report walkthrough · ${i + 1} of 4</span><p>${esc(text)}</p>
+    <div class="row">${i ? `<button data-act="walk" data-v="${i - 1}">Back</button>` : ''}<button class="pri" data-act="walk" data-v="${i < 3 ? i + 1 : 'done'}">${['Next: bills', 'Next: spending', 'Next: questions', 'Finish'][i]}</button><button class="link" data-act="walkExit">Exit</button></div></aside>`;
 }
 function foundSection(ov, files) {
   const cov = ov.coverage, status = k => { const s = lib.statements.filter(x => x.accountKey === k && x.periodStart <= D.monthEnd(ov.month) && x.periodEnd >= ov.month); return s.every(x => MC.accountStatus(lib, x).ok) ? 'balances match the PDF' : 'does not add up to the PDF yet'; };
@@ -1156,7 +1209,7 @@ function before(q) {
   U.undo = JSON.stringify(lib);
   return { month, cmpBefore: cmpWords(month), snap: figures(ov) };
 }
-function answered(snap, text, more = {}) { saveLib(); U.answered = { ...snap, text, ...more }; U.qnew = null; U.qyes = null; U.qFocus = more.next || null; /* a transfer you unticked is asked next */ U.error = null; U.qDone = (U.qDone || 0) + 1; render(); }
+function answered(snap, text, more = {}) { saveLib(); U.ask = false; U.answered = { ...snap, text, ...more }; U.qnew = null; U.qyes = null; U.qFocus = more.next || null; /* a transfer you unticked is asked next */ U.error = null; U.qDone = (U.qDone || 0) + 1; render(); }
 /** Links a row to an account. A number you say is yours, or a card the bank names, is remembered for later rows. */
 /** Answer an account-number question: the ticked transfers get the answer, unticked ones stay open. ref null = someone else's. */
 function ownAnswer(q, ref, snap = before(q)) {
@@ -1216,8 +1269,9 @@ function answer(q, v) {
     return;
   }
   if (q.type === 'bill') {
-    if (v === 'yes') { setBills([...lib.billMerchants, q.m]); lib.notBills = lib.notBills.filter(x => x !== q.m); answered(snap, `Counted ${name} as a bill.`); }
-    else { lib.notBills = [...new Set([...lib.notBills, q.m])]; answered(snap, `Kept ${name} as an everyday purchase.`); }
+    const sum = M.dollars(q.cents);
+    if (v === 'yes') { setBills([...lib.billMerchants, q.m]); lib.notBills = lib.notBills.filter(x => x !== q.m); answered(snap, `Counted ${name} as a bill. ${sum} moved from Needs an answer to Bills.`, { plain: true }); }
+    else { lib.notBills = [...new Set([...lib.notBills, q.m])]; answered(snap, `Counted ${name} as an everyday purchase. ${sum} moved from Needs an answer to Everyday purchases.`, { plain: true }); }
   } else if (q.type === 'pair') {
     if (v === 'yes') { lib.pairs.push({ out: q.t.id, in: q.other.id }); answered(snap, `Marked ${amt} as moved between your accounts. Both entries stay on their statements.`); }
     else { lib.notPairs.push(q.t.id + '>' + q.other.id); answered(snap, 'Kept them as two separate transactions.'); }
@@ -1258,7 +1312,7 @@ const act = {
   focusQ: el => { U.qFocus = el.dataset.q; render(); flash('.qcard'); },
   zoom: () => { U.zoomIn = !U.zoomIn; render(); },
   answer: el => { const q = findQ(el.dataset.q); if (q) answer(q, el.dataset.v); },
-  skip: el => { lib.skipped = [...new Set([...(lib.skipped || []).filter(x => x !== el.dataset.q), el.dataset.q])]; U.qnew = null; saveLib(); render(); },
+  skip: el => { U.ask = false; lib.skipped = [...new Set([...(lib.skipped || []).filter(x => x !== el.dataset.q), el.dataset.q])]; U.qnew = null; saveLib(); render(); },
   undo: () => { if (!U.undo) return; lib = Object.assign(MC.newLibrary(), JSON.parse(U.undo)); U.undo = null; U.answered = null; U.qDone = Math.max(0, (U.qDone || 0) - 1); saveLib(); render(); },
   qnew: el => { U.qnew = el.closest('.qcard')?.querySelector('[data-act=skip]')?.dataset.q || null; render(); },
   qnewCancel: () => { U.qnew = null; render(); },
@@ -1278,6 +1332,11 @@ const act = {
     U.answered = { ...U.answered, thisTime: null, remember: 'Only this payment. I will ask about the next one.' }; saveLib(); render(); },
   billAll: () => { const b = U.answered?.billAll; if (!b) return; setBills([...lib.billMerchants, b.m]); U.answered = { ...U.answered, billAll: null, remember: `Every ${b.name} payment counts as a bill.` }; render(); },
   qyes: el => { U.qyes = el.dataset.q; U.qnew = MC.accountList(lib).some(a => a.type === 'card') ? null : el.dataset.q; render(); },
+  walk: el => { const v = el.dataset.v; if (v === 'done') { U.walk = null; U.walkAt = null; render(); return; }
+    U.walk = +v; U.walkAt = null; render(); document.getElementById(WALK_TO[U.walk])?.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
+  walkExit: () => { U.walkAt = U.walk; U.walk = null; render(); }, // the page stays where it is; the button offers to continue from this step
+  ask: () => { U.ask = true; render(); },
+  askClose: () => { U.ask = false; render(); },
   jump: el => document.getElementById(el.dataset.v)?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
   hideGuide: () => { lib.guide = { ...(lib.guide || {}), hidden: true }; saveLib(); render(); },
   guideCompare: el => { U.month = +el.dataset.v; U.acct = ''; go('spend'); },
