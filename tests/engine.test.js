@@ -786,3 +786,22 @@ test('account numbers you answered: listed with their transfers; "Ask me again" 
   assert.ok(!MC.answeredNumbers(lib).some(e => e.k === '7702'));
   assert.deepEqual(totalsOf(lib), before);
 });
+
+test('two of your accounts end in the same four digits: ask which one first, then remember the answer', async () => {
+  const lib = await threeTransfers();
+  lib.accounts.push({ id: 'h', name: 'House Fund', type: 'savings', last4: '7702' }, { id: 'k', name: 'Kids Fund', type: 'savings', last4: '7702' });
+  const before = totalsOf(lib), q = ownQs(lib).find(x => x.digits.endsWith('7702'));
+  assert.ok(q, 'asked, not linked to either account');
+  assert.deepEqual(q.choices, ['id:h', 'id:k']);
+  assert.equal(q.title, '3 transfers went to an account ending 7702. 2 of your accounts end in 7702. Which one was it?');
+  assert.ok(Object.values(MC.moveStatus(lib)).every(m => m.to !== 'id:h' && m.to !== 'id:k'), 'nothing remembered before the answer');
+  const ids = q.rows.map(t => t.id); MC.answerOwn(lib, ids, ids, 'id:k');
+  assert.equal(lib.ownRefs['7702'], 'id:k');
+  assert.deepEqual(totalsOf(lib), before, 'the answer moves parts, not totals');
+  const s = lib.statements.find(x => x.accountKey === '214');
+  s.rows.push({ id: 'late7702', posted: d(12, 5), description: 'Withdrawal Internet Transfer TO : XXXX7702', amount: -1500, flags: [], page: 1, rect: null });
+  assert.equal(MC.moveStatus(lib).late7702.to, 'id:k', 'after the answer, the next transfer is remembered to the account you chose');
+  // With only one account ending 7702, nothing is asked: it is known.
+  const one = await threeTransfers(); one.accounts.push({ id: 'h', name: 'House Fund', type: 'savings', last4: '7702' });
+  assert.ok(!ownQs(one).some(x => x.digits.endsWith('7702')));
+});

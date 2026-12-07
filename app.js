@@ -125,7 +125,9 @@ function importDone(total) {
   const st = lib.statements.filter(s => U.lastImport.includes(s.id)), files = new Set(st.map(s => s.pdfKey)).size;
   U.importResult = { total, ok: files, ids: U.lastImport.slice(), failed: U.failed.slice() };
   U.lastImport = st.length ? U.lastImport : null;
-  Object.assign(U, { view: 'years', acct: '', detail: null, tx: null, cmpPick: null, notice: null });
+  // Something imported: open its latest month, where the money is. Nothing imported: the folder says what happened.
+  const months = [...new Set(st.flatMap(s => MC.monthsCovered({ statements: [s] })))].sort((a, b) => a - b);
+  Object.assign(U, { view: st.length ? 'month' : 'home', month: st.length ? months[months.length - 1] : U.month, acct: '', detail: null, tx: null, cmpPick: null, notice: null });
   render(); window.scrollTo(0, 0);
 }
 async function importAll(items) {
@@ -136,18 +138,19 @@ async function importAll(items) {
 }
 /** "2 of 3 statements imported", the balances, the payments found on both statements, and each file that waits. */
 function importBox() {
-  const r = U.importResult; if (!r || (U.view !== 'years' && U.view !== 'home')) return '';
+  const r = U.importResult; if (!r || !['years', 'home', 'month'].includes(U.view)) return '';
   const st = lib.statements.filter(s => r.ids.includes(s.id)), w = waiting().filter(x => r.failed.includes(x.key));
   const banks = [...new Set(st.map(s => s.bank))], months = [...new Set(st.flatMap(s => MC.monthsCovered({ statements: [s] })))].sort((a, b) => a - b);
   const bad = st.filter(s => !MC.accountStatus(lib, s).ok);
   const found = MC.transferPairs(lib).confirmed.filter(p => p.how === 'statements' && (r.ids.includes(p.in.statementId) || r.ids.includes(p.out.statementId)));
   const last = months[months.length - 1];
-  const head = r.total > 1 || w.length ? `${r.ok} of ${plural(r.total, 'statement')} imported` : st.length ? 'Statement imported' : 'Nothing imported';
+  const head = !st.length ? (r.total === 1 ? "This statement didn't import" : "These statements didn't import") : r.total > 1 || w.length ? `${r.ok} of ${plural(r.total, 'statement')} imported` : 'Statement imported';
   return `<section class="importbox" role="status"><div class="spread"><b>${head}</b><button class="link small" data-act="closeImportBox">Close</button></div>
     ${st.length ? `<p>Your ${esc(banks.join(' and '))} ${st.length === 1 ? 'account is' : 'accounts are'} ready. ${bad.length ? `<span class="flagbg">${plural(bad.length, 'account')} ${bad.length === 1 ? 'does' : 'do'} not add up to the PDF yet.</span>` : `${st.length === 1 ? 'The balance matches' : 'Every balance matches'} the PDF.`} You can open ${months.map(monthWord).join(months.length > 2 ? ', ' : ' or ').replace(/, ([^,]*)$/, ', or $1')}.</p>` : ''}
     ${found.map(p => `<p class="foundpay"><b>We found this payment on both statements:</b> ${M.dollars(-p.out.amount)} from ${esc(MC.accountLabel(stmtOf(p.out)))}. <button class="link" data-act="tx" data-id="${esc(p.out.id)}">See both</button></p>`).join('')}
-    ${w.map(x => `<p class="pending"><b>1 ${esc(waitTitle(x).toLowerCase())} didn't import.</b> ${esc(WAIT_SHORT[x.code] || WAIT_SHORT.unreadable)} Your totals do not include it. <button class="link" data-act="view" data-v="files">See it</button></p>`).join('')}
-    ${last != null ? `<div class="row"><button class="pri" data-act="viewMonth" data-v="${last}">Open ${monthWord(last)}</button></div>` : ''}</section>`;
+    ${w.map(x => `<p class="pending"><b>1 ${esc(waitTitle(x).toLowerCase())} didn't import.</b> ${esc(WAIT_SHORT[x.code] || WAIT_SHORT.unreadable)} Nothing was added from this file: 0 transactions. <button class="link" data-act="view" data-v="files">See it</button></p>`).join('')}
+    ${!st.length ? `<div class="row"><button class="pri" data-act="startSample">Try a sample</button>${fileButton('Add another PDF', '')}</div><p class="muted small">You can tell us about this file if you like: <button class="link" data-act="view" data-v="files">Report this file</button>. It is optional.</p>`
+      : last != null && U.view !== 'month' ? `<div class="row"><button class="pri" data-act="viewMonth" data-v="${last}">Open ${monthWord(last)}</button></div>` : ''}</section>`;
 }
 const fromFiles = files => importAll(files.map(f => ({ name: f.name, bytes: async () => new Uint8Array(await f.arrayBuffer()) })));
 const fromSamples = set => importAll((window.MC_SAMPLES || []).filter(s => s.set === set).map(s => ({ name: s.name, bytes: async () => Uint8Array.from(atob(s.base64), ch => ch.charCodeAt(0)) })));
@@ -224,17 +227,28 @@ function sharesOf(list) {
 const signedDollars = n => (n < 0 ? '−' : '+') + M.dollars(Math.abs(n));
 
 views.welcome = () => `
-  <section class="empty welcome">
+  <section class="empty welcome" data-drop>
     <h1 class="serif">Money Checker</h1>
     <p class="lede">See where your money went, from your bank statement PDFs.</p>
-    <ol class="steps">
-      <li class="next"><b>Name this profile.</b> <span>Your name, or the name of the person whose statements these are.</span></li>
-      <li><b>Add your statement PDFs.</b> <span>Download them from your bank's website first.</span></li>
-      <li><b>Open a month.</b> <span>See money in, money out, and how it compares with last month.</span></li>
-    </ol>
-    <form class="row" data-form="addProfile"><label class="sr" for="newName">Name</label><input type="text" id="newName" name="name" placeholder="Name" required maxlength="40" autofocus><button class="pri">Start</button></form>
+    <div class="choices">
+      <div class="choice">${fileButton('Add my statement', 'pri big')}<span class="muted small">A PDF from your bank's website. You can also drop it on this page.</span></div>
+      <div class="choice"><button class="big" data-act="startSample">Try a sample</button><span class="muted small">Made-up statements, to see how it works. Nothing of yours.</span></div>
+    </div>
+    ${HOWTO}
     <p class="muted small">Everything stays in this browser on this computer. Money Checker uploads nothing.</p>
   </section>`;
+/** How to get a statement PDF, shown where a new user adds one. */
+const HOWTO = `<details class="howto"><summary>How do I get my statement PDF?</summary>
+  <ol><li>Sign in to your bank's website or app.</li><li>Open <b>Statements</b>. Some banks call it <b>Documents</b>.</li><li>Download each monthly statement as a PDF. Two or more months let you compare them.</li></ol>
+  <p class="muted small">Money Checker reads Redstone Federal Credit Union and Chase credit card statements today. From another bank, add the PDF anyway. It waits in your folder until it can be read.</p></details>`;
+/** A profile for this person. The first visit makes one called "Me"; the sample gets its own, so made-up money never mixes with yours. */
+function useProfile(name) {
+  const got = profiles.list.find(x => x.name.toLowerCase() === name.toLowerCase());
+  if (got) { if (got.id !== profiles.current) loadProfile(got.id); return; }
+  const id = 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  profiles.list.push({ id, name }); loadProfile(id);
+}
+const startSample = () => { useProfile('Sample'); if (lib.statements.length) { U.month = MC.latestMonth(lib); go('month'); } else fromSamples('cu'); };
 
 // ---------- Getting started: a few easy steps for a new user. Cut: delete guideBox() and its calls, and the views.welcome steps list. ----------
 const markStep = k => { if (lib && !lib.guide?.[k]) { lib.guide = { ...(lib.guide || {}), [k]: true }; saveLib(); } };
@@ -269,13 +283,11 @@ function emptyStart() {
   return `<section class="empty home" data-drop>
     ${bigFolder}
     <h1 class="serif">Statements</h1>
-    <p class="strong">Step 2 of 3: add your statement PDFs</p>
-    <details class="howto"><summary>How do I get my statement PDF?</summary>
-      <ol><li>Sign in to your bank's website or app.</li><li>Open <b>Statements</b>. Some banks call it <b>Documents</b>.</li><li>Download each monthly statement as a PDF. Two or more months let you compare them.</li></ol>
-      <p class="muted small">Money Checker reads Redstone Federal Credit Union and Chase credit card statements today. From another bank, add the PDF anyway. It waits in your folder until it can be read.</p></details>
+    <p class="strong">Add your statement PDFs</p>
+    ${HOWTO}
     <div class="dropzone"><b>Drop PDFs here</b>${fileButton('Choose files', 'pri')}</div>
     <p class="muted small">Use the PDFs from your bank's website. I read them in this browser and never send them anywhere.</p>
-    ${window.MC_SAMPLES ? `<p class="small">Just looking? <button class="link" data-act="samples" data-v="cu">Try it with made-up statements</button></p>` : ''}
+    ${window.MC_SAMPLES ? `<p class="small">Just looking? <button class="link" data-act="startSample">Try a sample</button></p>` : ''}
   </section>`;
 }
 /** One entry per PDF file (a file can hold several accounts). */
@@ -289,7 +301,7 @@ const monthsOf = y => MC.monthsCovered(lib).filter(m => D.year(m) === y).reverse
 const monthSpan = m => { const c = MC.monthOverview(lib, m).coverage; return c.from == null ? '' : c.full ? 'Full month' : span(c.from, c.to); };
 const readyLine = () => { const r = waiting().filter(w => w.ready); return r.length ? `<p class="importbox"><b>Your ${esc(r[0].bank || '')} statement is ready to import.</b> <button class="pri" data-act="retry" data-key="${esc(r[0].key)}">Import now</button></p>` : ''; };
 views.home = () => {
-  if (!lib.statements.length && waiting().length) return emptyStart() + `<section class="block">${importBox()}${waitingList()}</section>`;
+  if (!lib.statements.length && waiting().length) return (importBox() || `<p class="pending">${plural(waiting().length, 'file')} did not import. <button class="link" data-act="view" data-v="files">See ${waiting().length === 1 ? 'it' : 'them'}</button></p>`) + emptyStart();
   if (!lib.statements.length) return emptyStart();
   const files = fileGroups(), all = MC.coverage(lib), nw = waiting().length;
   return `<section class="empty home" data-drop>
@@ -438,7 +450,7 @@ views.month = () => {
   U.year = D.year(U.month);
   markStep('month');
   return `${back('year', String(U.year))}
-  ${guideBox()}
+  ${importBox() || guideBox()}
   <header class="mhead">
     <div class="mnav">
       <button class="icon" data-act="month" data-v="${prev ?? ''}" ${prev == null ? 'disabled' : ''} aria-label="Previous month">‹</button>
@@ -629,8 +641,9 @@ function questionCard(qs, heading) {
         <span class="pl"><b>${M.dollars(Math.abs(i.t.amount))}</b> · ${D.short(i.t.posted)} · ${i.dir === 'out' ? 'from' : 'into'} ${esc(i.acct)}</span></label></li>`).join('')}</ul>
       <p class="muted small wide">Untick any that are not yours. They stay open.</p>` : '';
     buttons = list + (U.qnew === q.id ? newAccountForm(q, `Account ••${q.digits.slice(-4)}`, 'savings', 'Save account')
+      : q.choices ? q.choices.map((ref, i) => b('acct:' + ref, esc(MC.accountName(lib, ref)), i ? '' : 'pri')).join('') + `<button data-act="qnew">Another account of mine</button>` + b('others', "No, someone else's")
       : q.match ? b('acct:' + q.match, `Yes, ${esc(MC.accountName(lib, q.match))}`, 'pri') + `<button data-act="qnew">Another account of mine</button>` + b('others', 'No, someone else')
-      : `<button class="pri" data-act="qnew">${many ? 'Yes, they are mine' : 'Yes, it is mine'}</button>` + b('others', many ? "No, someone else's" : 'No, someone else or a payment'));
+      : b('mine', many ? 'Yes, they are mine' : 'Yes, it is mine', 'pri') + b('others', many ? "No, someone else's" : 'No, someone else or a payment'));
   }
   if (q.type === 'cardpick') {
     // Tick the payments you know went to this card. Unticked ones stay open; nothing is guessed from the word "Chase".
@@ -656,7 +669,7 @@ function newAccountForm(q, name, type, label) {
   return `<form class="row newacct" data-form="qnew" data-q="${esc(q.id)}">
     <label>Name <input type="text" name="name" value="${esc(name)}" maxlength="40" required></label>
     <label>Type <select name="type">${Object.entries(MC.ACCOUNT_TYPES).filter(([k]) => k !== 'person').map(([k, v]) => `<option value="${k}" ${k === type ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
-    <label>Last 4 digits <span class="muted small">of ${esc(name)} (optional${type === 'card' ? ', they are on the card' : ''}; they tell two ${type === 'loan' ? 'loans' : 'cards'} apart)</span> <input type="text" name="last4" inputmode="numeric" maxlength="4" size="5" value="${esc((q.digits || '').slice(-4))}"></label>
+    <label>Last 4 digits <span class="muted small">of ${esc(name)} (optional${type === 'card' ? ', they are on the card' : ''}; they tell two ${type === 'loan' ? 'loans' : type === 'card' ? 'cards' : 'accounts'} apart)</span> <input type="text" name="last4" inputmode="numeric" maxlength="4" size="5" value="${esc((q.digits || '').slice(-4))}"></label>
     <button class="pri">${label}</button><button type="button" class="link" data-act="qnewCancel">Cancel</button></form>`;
 }
 /** After an answer: one short line saying where the money moved, with Undo. Totals never change, only their parts. */
@@ -667,6 +680,7 @@ function answerResult() {
   const down = PARTS.filter(([k]) => now[k] < r.snap[k]), up = PARTS.filter(([k]) => now[k] > r.snap[k]);
   const line = !r.plain && down.length === 1 && up.length === 1 ? `Moved ${M.dollars(r.snap[down[0][0]] - now[down[0][0]])} from ${down[0][1]} to ${up[0][1]}.` : r.text;
   return `<div class="answered" role="status"><p><b>${esc(line)}</b> ${U.undo ? '<button class="link" data-act="undo">Undo</button>' : ''}</p>
+    ${r.nameAcct && lib.accounts.some(a => a.id === r.nameAcct && a.name === 'My account') ? `<form class="row small" data-form="nameAcct" data-id="${esc(r.nameAcct)}"><label>Name it (optional) <input type="text" name="name" placeholder="House Fund" maxlength="40"></label><button>Save name</button></form>` : ''}
     ${r.changed ? `<details class="small changeone"><summary>Change one</summary><ul class="entries">${r.changed.map(id => txById(id)).filter(Boolean).map(t => `<li class="entry"><span>${D.short(t.posted)}</span><span class="ea">${M.dollars(Math.abs(t.amount))}</span><button class="link small" data-act="reopen" data-id="${esc(t.id)}">Not this one</button></li>`).join('')}</ul></details>` : ''}
     ${r.remember ? `<p class="small muted">${esc(r.remember)} ${r.thisTime ? '<button class="link" data-act="thisTime">This time only</button>' : ''}${r.billAll ? `<button class="link" data-act="billAll">Count every ${esc(r.billAll.name)} payment as a bill</button>` : ''}</p>` : ''}</div>`;
 }
@@ -1008,13 +1022,18 @@ function render() {
   const msgs = (U.error ? `<div class="error" role="alert">${esc(U.error)}</div>` : '') + (U.notice ? `<div class="notice" role="status">${esc(U.notice)}</div>` : '');
   $('#main').innerHTML = msgs + (p ? (views[U.view] || views.month)() : views.welcome());
   $('#sheet').innerHTML = p ? sheet() : '';
+  if (p && !restoring) try { history.replaceState({ view: U.view, month: U.month, acct: U.acct }, ''); } catch { /* file: pages may refuse */ } // Back returns to this screen
   document.body.classList.toggle('no-side', !p); // first visit: no side menu, so the page uses the whole width
   document.body.classList.toggle('has-sheet', !!(p && U.tx && $('#sheet').firstElementChild));
   if (p && U.view === 'accounts') { const s = stmt(); if (s) drawPdf(s, MC.txns(lib, s).find(t => t.id === U.rowId), 'pdfWrap'); }
   if (p && U.tx) { const t = txById(U.tx); if (t) drawPdf(stmtOf(t), t, 'sheetPdf'); }
   if (p) checkWaiting();
 }
-function go(view) { U.view = view; if (view !== 'home' && view !== 'years') U.notice = null; U.error = null; U.detail = null; U.answered = null; U.qDone = 0; U.qFocus = null; render(); window.scrollTo(0, 0); }
+// Browser Back goes to the screen before, not out of the app.
+let restoring = false;
+window.addEventListener('popstate', e => { const st = e.state; if (!st || !me()) return; restoring = true; Object.assign(U, { month: st.month, acct: st.acct || '', review: false, reviewFrom: null, tx: null }); go(st.view); restoring = false; });
+function go(view) { if (!restoring && me()) try { history.pushState({ view, month: U.month, acct: U.acct }, ''); } catch { /* file: pages may refuse; Back then leaves */ }
+  U.view = view; if (view !== 'home' && view !== 'years') U.notice = null; U.error = null; U.detail = null; U.answered = null; U.qDone = 0; U.qFocus = null; render(); window.scrollTo(0, 0); }
 function flash(sel) { const el = $(sel); if (!el) return; el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); }
 function setBills(list) { lib.billMerchants = [...new Set(list)].sort(); saveLib(); }
 function confirmPayroll() { const { c, all } = derive(); lib.paydays = [...new Set([...lib.paydays, ...all.filter(t => MC.kind(c, t) === 'paycheck').map(t => t.posted)])].sort((a, b) => a - b); U.cyc = null; saveLib(); }
@@ -1035,13 +1054,15 @@ function ownAnswer(q, ref, snap = before(q)) {
   const all = q.rows.map(t => t.id), off = U.ownOff || new Set(), ticked = all.filter(id => !off.has(id));
   if (!ticked.length) { U.undo = null; U.error = 'Tick at least one transfer, or choose Skip for now.'; render(); return; }
   MC.answerOwn(lib, all, ticked, ref); U.ownOff = new Set();
-  const k = q.digits.slice(-4), name = ref ? MC.accountName(lib, ref) : null, rows = q.rows.filter(t => ticked.includes(t.id));
+  const k = q.digits.slice(-4), rows = q.rows.filter(t => ticked.includes(t.id));
+  const name = ref ? MC.accountName(lib, ref).replace(/^My account/, 'your account') : null; // a just-made account reads as your account
   const sum = M.dollars(rows.reduce((n, t) => n + Math.abs(t.amount), 0)), left = all.length - ticked.length;
   const one = rows.length === 1, verb = rows[0].amount < 0 ? 'went to' : 'came from';
   const text = ref ? (one ? `${sum} ${verb} ${name}.` : `Linked ${rows.length} transfers (${sum}) to ${name}.`) : (one ? `Kept ${sum} as money to or from someone else.` : `Kept ${rows.length} transfers (${sum}) as someone else's.`);
   const ms = MC.moveStatus(lib), unseen = ref && rows.some(t => ms[t.id]?.how !== 'matched');
-  const remember = `${ref ? `Remembered for next time: ••${k} is your ${name.replace(/ ••\d+$/, '')}.` : `Remembered: ••${k} is someone else's.`}${unseen ? ' Each transfer is still checked on its own: the other side has not appeared yet.' : ''}${left ? ` ${plural(left, 'transfer')} you unticked ${left === 1 ? 'stays' : 'stay'} open.` : ''}`;
-  answered(snap, text, { plain: !one, remember, changed: rows.length > 1 ? ticked : null, ...(ref ? { thisTime: { own: k } } : {}) });
+  const remember = `${ref ? `Remembered for next time: ••${k} is ${name.startsWith('your ') ? 'your account' : `your ${name.replace(/ ••\d+$/, '')}`}.` : `Remembered: ••${k} is someone else's.`}${unseen ? ' Each transfer is still checked on its own: the other side has not appeared yet.' : ''}${left ? ` ${plural(left, 'transfer')} you unticked ${left === 1 ? 'stays' : 'stay'} open.` : ''}`;
+  const fresh = ref && lib.accounts.find(a => 'id:' + a.id === ref && a.name === 'My account');
+  answered(snap, text, { plain: !one, remember, changed: rows.length > 1 ? ticked : null, nameAcct: fresh ? fresh.id : null, ...(ref ? { thisTime: { own: k } } : {}) });
 }
 function linkTo(q, ref, snap = before(q)) {
   if (q.type === 'own') return ownAnswer(q, ref, snap);
@@ -1062,6 +1083,11 @@ function linkTo(q, ref, snap = before(q)) {
 function answer(q, v) {
   const name = nameOf(q.t), amt = M.dollars(Math.abs(q.t.amount)), snap = before(q);
   if (q.type === 'own' && v === 'others') return ownAnswer(q, null, snap);
+  if (q.type === 'own' && v === 'mine') { // one tap: a new account of yours ending in these digits; name it later if you like
+    const id = 'a' + Date.now().toString(36), k = q.digits.slice(-4);
+    lib.accounts.push({ id, name: 'My account', type: 'savings', last4: k });
+    return ownAnswer(q, 'id:' + id, snap);
+  }
   if (q.type === 'invest') {
     if (v === 'yes') {
       const id = 'a' + Date.now().toString(36); lib.accounts.push({ id, name: `${q.name} account`, type: 'investment', last4: null });
@@ -1099,6 +1125,7 @@ function answer(q, v) {
 const act = {
   view: el => { U.review = false; U.reviewFrom = null; go(el.dataset.v); },
   samples: el => fromSamples(el.dataset.v),
+  startSample: () => startSample(),
   month: el => { if (el.dataset.v === '') return; U.month = +el.dataset.v; U.detail = null; U.tx = null; U.answered = null; U.qDone = 0; render(); },
   viewMonth: el => { U.month = +el.dataset.v; U.acct = ''; U.notice = null; go('month'); },
   closeImport: () => { U.lastImport = null; render(); },
@@ -1217,6 +1244,8 @@ const forms = {
     lib.accounts.push({ id, name: nm, type: f.type.value, last4: /^\d{2,4}$/.test(last4) ? last4 : null });
     linkTo(q, 'id:' + id, snap);
   },
+  nameAcct(f) { const a = lib.accounts.find(x => x.id === f.dataset.id), nm = f.name.value.trim(); if (!a || !nm) return; a.name = nm; saveLib();
+    U.answered = { ...U.answered, text: U.answered.text.replace('your account', nm), remember: U.answered.remember?.replace('is your account', 'is your ' + nm), nameAcct: null }; render(); },
   cardpick(f) {
     const q = findQ(f.dataset.q); if (!q) return;
     const ids = [...f.querySelectorAll('input[name=id]:checked')].map(x => x.value);
@@ -1234,7 +1263,7 @@ const forms = {
 };
 const changes = {
   ownpick: el => { const s = U.ownOff ||= new Set(); if (el.checked) s.delete(el.value); else s.add(el.value); },
-  files: el => { const f = [...el.files]; el.value = ''; if (f.length) fromFiles(f); }, // cleared so the same file can be chosen again
+  files: el => { const f = [...el.files]; el.value = ''; if (!f.length) return; if (!me()) useProfile('Me'); fromFiles(f); }, // cleared so the same file can be chosen again
   acct: el => { U.acct = el.value; U.detail = null; U.tx = null; render(); },
   onlyFlagged: el => { U.onlyFlagged = el.checked; render(); },
   vs: el => { U.vs = +el.value; render(); },
@@ -1256,13 +1285,13 @@ document.addEventListener('input', e => { const el = e.target.closest('[data-inp
 document.addEventListener('toggle', e => { if (e.target.dataset?.toggle) U[e.target.dataset.toggle] = e.target.open; }, true);
 let resizeTimer; window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { if (U.tx) { const t = txById(U.tx); if (t) drawPdf(stmtOf(t), t, 'sheetPdf'); } }, 150); });
 // Drop PDFs anywhere on the page.
-document.addEventListener('dragover', e => { if ([...(e.dataTransfer?.types || [])].includes('Files') && me()) { e.preventDefault(); document.body.classList.add('dragging'); } });
+document.addEventListener('dragover', e => { if ([...(e.dataTransfer?.types || [])].includes('Files')) { e.preventDefault(); document.body.classList.add('dragging'); } });
 document.addEventListener('dragleave', e => { if (!e.relatedTarget) document.body.classList.remove('dragging'); });
 document.addEventListener('drop', e => {
-  document.body.classList.remove('dragging'); if (!me()) return;
+  document.body.classList.remove('dragging');
   e.preventDefault();
   const f = [...(e.dataTransfer?.files || [])].filter(x => /\.pdf$/i.test(x.name) || x.type === 'application/pdf');
-  if (f.length) fromFiles(f); else { U.error = 'Drop PDF files only.'; render(); }
+  if (f.length) { if (!me()) useProfile('Me'); fromFiles(f); } else { U.error = 'Drop PDF files only.'; render(); }
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && U.tx) { U.tx = null; render(); } });
 if (!window.pdfjsLib) U.error = 'The PDF reader did not load. Keep the vendor folder next to index.html.';

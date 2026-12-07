@@ -325,6 +325,12 @@ ol.steps li::before{transition:background .2s ease-out,border-color .2s ease-out
 .picklist li:has(input:not(:checked)) .pl{color:var(--muted);text-decoration:line-through}
 .changeone summary{color:var(--teal);cursor:pointer}
 @media (prefers-reduced-motion:reduce){.answered,.importbox,.guide,.qcard{animation:none}}
+
+/* first screen: two choices */
+.choices{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.choice{display:grid;gap:6px;align-content:start}
+.choice .btn,.choice button{justify-content:center;width:100%;font-size:17px;padding:12px 16px}
+@media (max-width:560px){.choices{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -344,8 +350,8 @@ ol.steps li::before{transition:background .2s ease-out,border-color .2s ease-out
 <script src="vendor/pdf.min.js"></script>
 <!-- Loaded as a plain script so pdf.js runs without a worker; a worker cannot start from a local file. -->
 <script src="vendor/pdf.worker.min.js"></script>
-<script src="engine.js?v=17"></script>
-<script src="samples.js?v=17"></script>
-<script src="app.js?v=17"></script>
+<script src="engine.js?v=18"></script>
+<script src="samples.js?v=18"></script>
+<script src="app.js?v=18"></script>
 </body>
 </html>

@@ -385,7 +385,7 @@ function ownOpen(lib, tp) {
   for (const t of allTxns(lib)) {
     if (done.has(t.id) || card.has(t.statementId) || lib.links?.[t.id] || saidNotOwn(lib, t) || lib.kinds?.[t.id] || rememberedOwn(lib, t)) continue;
     const d = refs((t.head || t.description).toUpperCase())[0];
-    if (d && (lib.ownNot?.[t.id] || !keys.some(k => d.endsWith(k)))) out.add(t.id);
+    if (d && (lib.ownNot?.[t.id] || !keys.some(k => d.endsWith(k)) || numberFits(lib, t).length >= 2)) out.add(t.id);
   }
   return out;
 }
@@ -668,6 +668,12 @@ function rememberedOwn(lib, t) {
   const k = Object.keys(lib.ownRefs || {}).find(x => d.endsWith(x));
   return k ? lib.ownRefs[k] : null;
 }
+/** Every account (imported or named by you) whose number the printed digits could mean, other than the row's own. */
+function numberFits(lib, t, accts = accountList(lib)) {
+  const d = refs((t.head || t.description).toUpperCase())[0]; if (!d) return [];
+  const own = lib.statements.find(s => s.id === t.statementId)?.accountKey;
+  return accts.filter(a => { const n = a.imported ? a.key : a.last4; return n && n !== own && d.endsWith(n); });
+}
 /** The last 4 digits a row's description points at ("TO : XXXX7702" → "7702"), or null. */
 const numberOf = t => { const d = refs((t.head || t.description).toUpperCase())[0]; return d ? d.slice(-4) : null; };
 /** You said this row, or this account number, is someone else's. A row you reopened with "Not this one" is asked again. */
@@ -771,7 +777,9 @@ function linkQuestions(lib) {
     if (!dir) continue;
     const group = displayName(t.head || t.description).name;
     // A remembered answer for this kind of row, or an account whose last digits the bank printed.
-    const byDigits = digits && !lib.ownNot?.[t.id] && accts.find(a => !a.imported && a.last4 && digits.endsWith(a.last4)); // a reopened row is asked again
+    // Two of your accounts end in the same digits: never pick one. Ask which, then remember the answer.
+    const fitsNum = digits ? numberFits(lib, t, accts) : [], numTwo = fitsNum.length >= 2;
+    const byDigits = digits && !lib.ownNot?.[t.id] && !numTwo && accts.find(a => !a.imported && a.last4 && digits.endsWith(a.last4)); // a reopened row is asked again
     // Two of your cards or loans from the same issuer ("Capital One …") both fit: ask which one instead of guessing.
     const issuer = accts.filter(a => (a.type === 'card' || a.type === 'loan') && issuerOf(a).length && issuerOf(a).every(w => words.includes(w)));
     const twoFit = !byDigits && issuer.length >= 2;
@@ -781,7 +789,7 @@ function linkQuestions(lib) {
     const link = lib.links?.[t.id] || (own ? { account: own, remembered: true } : byDigits && !lib.kinds?.[t.id] ? { account: byDigits.ref, remembered: true } : null);
     const suggestion = link || twoFit ? null : (byDigits?.ref || lib.linkRules?.[group] || (issuer.length === 1 ? issuer[0].ref : null));
     out.push({ t, dir, question: twoFit ? (issuer.every(a => a.type === 'card') ? 'Which card?' : 'Which account?') : dir === 'out' ? 'Which account did you pay?' : 'Which account did this come from?', fits: twoFit ? issuer.map(a => a.ref) : null,
-      known: importedRef(ko[t.statementId]), group, digits, kind: k, link, suggestion, later: lib.linkSkip?.[t.id] === 'later' });
+      known: importedRef(ko[t.statementId]), group, digits, kind: k, link, suggestion, later: lib.linkSkip?.[t.id] === 'later', numFits: numTwo ? fitsNum.map(a => a.ref) : null });
   }
   return out;
 }
@@ -889,7 +897,7 @@ function openQuestions(lib, month = null) {
   for (const q of lq) {
     if (q.link || !inM(q.t) || grouped.has(q.t.id)) continue;
     const t = q.t, words = (t.head || t.description).toUpperCase(), name = q.group, dir = q.dir;
-    const known = q.digits && !lib.ownNot?.[t.id] && accountList(lib).some(a => a.last4 && q.digits.endsWith(a.last4));
+    const known = q.digits && !lib.ownNot?.[t.id] && !q.numFits && accountList(lib).some(a => a.last4 && q.digits.endsWith(a.last4));
     const match = q.digits ? lib.statements.find(s => q.digits.endsWith(s.accountKey) && s.accountKey !== keyOf(lib)[q.t.statementId]) : null;
     const type = q.kind === 'debt' ? (/LOAN|MORTGAGE/.test(words) ? 'loan' : 'card') : q.digits && !known ? 'own' : 'which';
     const where = `${D.short(t.posted)} · ${dir === 'out' ? 'from' : 'into'} ${acct(t)}`;
@@ -910,7 +918,7 @@ function openQuestions(lib, month = null) {
     const ask = type === 'card' ? (have ? 'Which card?' : 'Is it your card?') : type === 'loan' ? (have ? 'Which loan?' : 'Is it your loan?') : type === 'own' ? 'Is it yours?' : 'Where did it go?';
     const kindWord = type === 'card' ? 'card payment' : type === 'loan' ? 'loan payment' : type === 'own' ? 'transfer to check' : 'transfer';
     const short = type === 'own' ? `${money(t)} ${dir === 'out' ? 'to' : 'from'} ••${q.digits.slice(-4)} on ${D.short(t.posted)} · your account or someone else?` : `${name} · ${dir === 'out' ? 'paid' : 'got'} ${money(t)} on ${D.short(t.posted)} ${dir === 'out' ? 'from' : 'into'} ${acct(t)}`;
-    if (type === 'own') { const k = q.digits.slice(-4); if (!own.has(k)) own.set(k, { k, digits: q.digits, match, items: [] }); own.get(k).items.push({ t, dir, title, sub: where, short }); continue; }
+    if (type === 'own') { const k = q.digits.slice(-4); if (!own.has(k)) own.set(k, { k, digits: q.digits, match, choices: q.numFits, items: [] }); own.get(k).items.push({ t, dir, title, sub: where, short }); continue; }
     qs.push({ id: 'link|' + t.id, type, dir, t, short, ask, kindWord, rows: [t], cents: Math.abs(t.amount), rank: 3, group: q.group, digits: q.digits, fits: q.fits, suggestion: q.suggestion, title,
       sub: billish ? `You paid ${money(t)} from ${from} on ${D.short(t.posted)}.` : type === 'card' && (sure || q.fits) ? `${money(t)} · ${D.short(t.posted)} · from ${acct(t)}` : where, issuerName, sure, billish, payee: payee(t), issuer: payeeWords(q.group), match: match ? importedRef(match.accountKey) : null });
   }
@@ -919,13 +927,14 @@ function openQuestions(lib, month = null) {
     const items = g.items.sort((a, b) => a.t.posted - b.t.posted), n = items.length, last = items[n - 1];
     const dirs = new Set(items.map(i => i.dir)), verb = dirs.size > 1 ? 'went to or came from' : dirs.has('out') ? 'went to' : 'came from';
     const cents = items.reduce((s, i) => s + Math.abs(i.t.amount), 0);
-    const title = n === 1 ? items[0].title : g.match
+    const which = g.choices ? `${g.choices.length} of your accounts end in ${g.k}. Which one was it?` : null;
+    const title = which ? `${n === 1 ? `${M.dollars(cents)} ${verb}` : `${n} transfers ${verb}`} an account ending ${g.k}. ${which}` : n === 1 ? items[0].title : g.match
       ? `${n} transfers ${verb} an account ending ${g.k}. Your ${accountLabel(g.match)} shows no matching entries. Was it that account?`
       : `${n} transfers ${verb} an account ending ${g.k}. Are they yours?`;
-    qs.push({ id: 'own|' + g.k, type: 'own', dir: last.dir, t: last.t, rows: items.map(i => i.t), items: items.map(i => ({ t: i.t, dir: i.dir, acct: acct(i.t) })), cents, rank: 3, digits: g.digits,
-      title, sub: n === 1 ? items[0].sub : `${M.dollars(cents)} in all · ${span(items[0].t.posted, last.t.posted)}`, ask: n === 1 ? 'Is it yours?' : 'Are they yours?', kindWord: 'transfer to check',
+    qs.push({ id: 'own|' + g.k, type: 'own', dir: last.dir, t: last.t, rows: items.map(i => i.t), items: items.map(i => ({ t: i.t, dir: i.dir, acct: acct(i.t) })), cents, rank: n > 1 ? -1 : 3, digits: g.digits, // one answer settles several transfers, so it comes first
+      title, sub: n === 1 ? items[0].sub : `${M.dollars(cents)} in all · ${span(items[0].t.posted, last.t.posted)}`, ask: n === 1 ? 'Is it yours?' : 'Are they yours?', kindWord: 'account number to check',
       short: n === 1 ? items[0].short : `${n} transfers ${dirs.size > 1 ? 'to and from' : dirs.has('out') ? 'to' : 'from'} ••${g.k} · ${M.dollars(cents)} · your account or someone else?`,
-      match: g.match ? importedRef(g.match.accountKey) : null });
+      match: g.choices ? null : g.match ? importedRef(g.match.accountKey) : null, choices: g.choices || null });
   }
   const skipped = new Set(lib.skipped || []);
   for (const q of qs) q.later = skipped.has(q.id);
@@ -1312,6 +1321,6 @@ const MC = { D, M, FLAG_WORDS, LAYOUT, LAYOUTS, ReadError, linesFromItems, readP
   computedClosing, difference, addStatement, mergeRanges, gaps, coverage, KINDS, KIND_TITLE, merchant, classifier, kind, category,
   suspectedBills, payrollCandidates, buildCycles, containing, dayNumber, totals, categories, rowsInCycle, rowsInMonth, compare,
   monthReport, repeatAcross, transferPairs, moveStatus, rememberedOwn, isOwnRef, payeeWords, payee, titled, displayName, likelyBills, group, isChecked, openQuestions, ACCOUNT_TYPES, accountList, accountName, linkQuestions, linkGroups, linkRows, connections, GROUPS, GROUP_TITLE, monthCoverage, accountStatus, importSummary, monthsCovered, latestMonth,
-  monthOverview, monthObservation, monthPaychecks, compareSpending, investKey, answerOwn, reopenOwn, numberOf, saidNotOwn, answeredNumbers, forgetNumber, EXPORT_FORMAT, EXPORT_VERSION, fileName, exportFile, validateExport };
+  monthOverview, monthObservation, monthPaychecks, compareSpending, investKey, answerOwn, reopenOwn, numberOf, saidNotOwn, answeredNumbers, forgetNumber, numberFits, EXPORT_FORMAT, EXPORT_VERSION, fileName, exportFile, validateExport };
 if (typeof module !== 'undefined' && module.exports) module.exports = MC; else root.MC = MC;
 })(this);
