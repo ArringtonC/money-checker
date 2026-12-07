@@ -453,6 +453,13 @@ mark{background:#f6df8f;color:inherit;border-radius:3px;padding:0 1px}
 .recdetail{animation:mcIn .18s ease-out}
 @keyframes mcIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.answered,.recdetail{animation:none}}
+/* Pass 2 judge */
+.fmeta{display:flex;flex-wrap:wrap;gap:0 10px}
+.fmeta .cat::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--sage);margin:0 5px 1px 0}
+.fmeta .cat.need::before{background:var(--bad)}
+.to mark,mark{background:#f2d36b}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) mark{background:#e9c75a;color:#1b1a17}}
+:root[data-theme="dark"] mark{background:#e9c75a;color:#1b1a17}
 </style>
 </head>
 <body>
@@ -475,6 +482,6 @@ mark{background:#f6df8f;color:inherit;border-radius:3px;padding:0 1px}
 <script src="vendor/pdf.worker.min.js"></script>
 <script src="engine.js?v=26"></script>
 <script src="samples.js?v=21"></script>
-<script src="app.js?v=26"></script>
+<script src="app.js?v=27"></script>
 </body>
 </html>

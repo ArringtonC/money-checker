@@ -657,7 +657,7 @@ function findRange(f) {
 /** The words you typed, highlighted where they matched. Amounts light up when the amount matched. */
 const qWords = q => String(q || '').toLowerCase().replace(/\$/g, ' ').replace(/(\d),(\d)/g, '$1$2').split(/\s+/).filter(Boolean);
 function marked(text, q) {
-  const words = qWords(q).map(w => esc(w).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  const words = qWords(q).filter(w => w.length > 1).map(w => esc(w).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
   return words.length ? esc(text).replace(new RegExp(`(${words.join('|')})`, 'gi'), '<mark>$1</mark>') : esc(text);
 }
 function amountHit(t, q) { const a = (Math.abs(t.amount) / 100).toFixed(2); return qWords(q).some(w => /^\d+\.\d{0,2}$/.test(w) ? a.startsWith(w) : /^\d+$/.test(w) && a.split('.')[0] === w); }
@@ -666,14 +666,14 @@ function findRow(t, where, years, q = '') {
   return `<li><button class="tx fx ${t.id === U.tx ? 'on' : ''}" data-act="tx" data-id="${esc(t.id)}">
     <span class="td">${D.short(t.posted)}${years ? `<span class="muted small">${D.year(t.posted)}</span>` : ''}</span>
     <span class="tn"><b>${marked(n.name, q)}</b>${n.confident ? `<span class="to">${marked(t.description, q)}</span>` : ''}
-      <span class="fmeta"><span class="nw">${s ? esc(MC.accountLabel(s)) : ''}${w ? ' ·' : ''}</span>${w ? ` <span class="nw cat${w.label === 'Needs an answer' ? ' need' : ''}">${esc(w.label)}</span>` : ''}</span></span>
+      <span class="fmeta"><span class="nw">${s ? esc(MC.accountLabel(s)) : ''}</span>${w ? `<span class="nw cat${w.label === 'Needs an answer' ? ' need' : ''}">${esc(w.label)}</span>` : ''}</span></span>
     <span class="tm">${amountHit(t, q) ? `<mark>${M.signed(t.amount)}</mark>` : M.signed(t.amount)}</span></button></li>`;
 }
 /** Rows with a month heading each time the month changes, when the list spans more than one month. */
 function findList(rows, where, q) {
   const months = new Set(rows.map(t => D.monthStart(t.posted))), years = new Set(rows.map(t => D.year(t.posted))).size > 1;
   let cur = null;
-  return `<ul class="txl">${rows.map(t => { const m = D.monthStart(t.posted), head = months.size > 1 && m !== cur ? `<li class="mhd">${D.monthName(m)}</li>` : ''; cur = m; return head + findRow(t, where, years, q); }).join('')}</ul>`;
+  return `<ul class="txl">${rows.map(t => { const m = D.monthStart(t.posted), head = !q && months.size > 1 && m !== cur ? `<li class="mhd">${D.monthName(m)}</li>` : ''; cur = m; return head + findRow(t, where, years, q); }).join('')}</ul>`;
 }
 /** The count, the gaps and the rows. Typing in the search box redraws only this part, so the box keeps its focus. */
 function findBody(f) {
@@ -688,7 +688,7 @@ function findBody(f) {
   const gapBox = gapLines.length ? `<details class="gaps"><summary>${plural(gapLines.length, 'gap')} in what I could read</summary><ul>${gapLines.join('')}</ul></details>` : '';
   return `<p class="muted small" role="status">${f.q ? `${plural(rows.length, 'match', 'matches')} of ${plural(all, 'transaction')}` : plural(rows.length, 'transaction')} · ${span(from, to)}</p>
     ${rows.length ? findList(rows, where, f.q)
-      : `<div class="findempty"><p class="serif">No transaction matches “${esc(f.q)}” in ${esc(findWhen(f))}${f.acct ? ' for this account' : ''}.</p>
+      : `<div class="findempty"><p><b>No transaction matches “${esc(f.q)}” in ${esc(findWhen(f))}${f.acct ? ' for this account' : ''}.</b></p>
         <p class="muted small">Try part of the name, or an amount such as 30.58.</p>
         <div class="row">${f.scope !== 'all' ? '<button data-act="findScope" data-v="all">Search all imported dates</button>' : ''}${f.acct ? '<button data-act="findAllAccts">Search all accounts</button>' : ''}</div></div>`}
     ${gapBox}`;
