@@ -867,3 +867,46 @@ test('same four digits, different accounts: two to House Fund, one to Kids Fund;
   lib.statements.find(x => x.accountKey === '214').rows.push({ id: 'late7702', posted: d(12, 5), description: 'Withdrawal Internet Transfer TO : XXXX7702', amount: -1500, flags: [], page: 1, rect: null });
   assert.deepEqual(ownQs(lib).find(x => x.digits.endsWith('7702')).rows.map(t => t.id), ['late7702']);
 });
+
+// ---------- Cash minus card debt ----------
+const stmt = (id, key, type, bank, from, to, opening, rows) => ({ id, bank, accountKey: key, accountName: type === 'card' ? 'Test Card' : 'Checking', accountType: type,
+  periodStart: from, periodEnd: to, opening, closing: opening + rows.reduce((n, r) => n + r.amount, 0), rows, pageCount: 1, reviewed: true });
+const r1 = (id, posted, description, amount, cardKind) => ({ id, posted, description, amount, flags: [], page: 1, rect: null, ...(cardKind ? { cardKind } : {}) });
+
+test('cash minus card debt: $1,000 cash, $200 owed, then $100 paid to the card: still $800 once both statements show it', () => {
+  const lib = MC.newLibrary();
+  MC.addStatement(lib, stmt('c|n', '111', 'checkingSavings', 'Test Bank', d(11, 1), d(11, 30), 100000, [r1('pay', d(11, 20), 'Electronic Withdrawal TEST CARD - CARD PAYMENT', -10000)]));
+  MC.addStatement(lib, stmt('k|n', '999', 'card', 'TestCard', d(11, 1), d(11, 30), -20000, [r1('got', d(11, 18), 'Payment Thank You', 10000, 'payment')]));
+  const now = MC.standing(lib);
+  assert.deepEqual([now.cash, now.owed, now.net], [90000, 10000, 80000], 'cash $900, owed $100, still $800');
+  const nov = MC.standing(lib, d(11, 1));
+  assert.deepEqual([nov.start, nov.end, nov.change], [80000, 80000, 0], 'paying the card changes nothing');
+  assert.equal(nov.dates, 'Bank balances through Nov 30 · TestCard through Nov 30'); assert.equal(nov.same, true);
+});
+
+test('cash minus card debt: when only the bank statement shows the payment, the two dates are visible and the card month is not guessed', () => {
+  const lib = MC.newLibrary();
+  MC.addStatement(lib, stmt('c|n', '111', 'checkingSavings', 'Test Bank', d(11, 1), d(11, 30), 100000, [r1('pay', d(11, 20), 'Electronic Withdrawal TEST CARD - CARD PAYMENT', -10000)]));
+  MC.addStatement(lib, stmt('k|o', '999', 'card', 'TestCard', d(10, 1), d(10, 31), -20000, []));
+  const now = MC.standing(lib);
+  assert.deepEqual([now.cash, now.owed, now.net], [90000, 20000, 70000]);
+  assert.deepEqual([D.iso(now.from), D.iso(now.to)], ['2026-10-31', '2026-11-30'], 'the screen shows both dates');
+  const nov = MC.standing(lib, d(11, 1));
+  assert.equal(nov.withCards, false, 'the card has no November statement, so it is left out');
+  assert.deepEqual(nov.left.map(a => [a.key, D.iso(a.lastDate), a.lastCents]), [['999', '2026-10-31', -20000]]);
+  assert.deepEqual([nov.start, nov.end, nov.change], [100000, 90000, -10000], 'bank cash only, from statements that cover both ends');
+});
+
+test('cash minus card debt on the made-up sample: now, November with Chase to Nov 17, December without Chase', async () => {
+  const lib = MC.newLibrary(); for (const f of [WALK, NEXT, CHASE]) (await readAll(f)).forEach(s => MC.addStatement(lib, s));
+  const now = MC.standing(lib);
+  assert.deepEqual([now.cash, now.owed, now.net, D.iso(now.from), D.iso(now.to)], [1088499, 7696, 1080803, '2026-11-17', '2026-12-10']);
+  const nov = MC.standing(lib, d(11, 1));
+  assert.deepEqual([nov.start, nov.end, nov.change], [1005193, 1220213, 215020]);
+  assert.equal(nov.dates, 'Bank balances through Nov 30 · Chase through Nov 17'); assert.equal(nov.same, false);
+  assert.deepEqual(nov.accounts.map(a => [a.key, a.change]), [['214', 162545], ['381', 20282], ['4321', 17193], ['457', 15000]]);
+  const dec = MC.standing(lib, d(12, 1));
+  assert.equal(dec.withCards, false); assert.deepEqual([dec.start, dec.end, dec.change], [1227909, 1088499, -139410]);
+  assert.equal(dec.change, -MC.monthOverview(lib, d(12, 1)).withdrawn, 'December so far: the change is exactly what was withdrawn');
+  assert.deepEqual(dec.left.map(a => a.name), ['Chase']);
+});

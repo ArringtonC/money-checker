@@ -476,6 +476,7 @@ views.month = () => {
     ${g.cardCredit.rows.length ? line('cardCredit', 'Card credits', g.cardCredit.cents, 'Statement credits and refunds · not a payment from you', byDate(g.cardCredit.rows)) : ''}
     ${g.cardPay.rows.length && U.acct ? line('cardPay', 'Payments to this card', g.cardPay.cents, '', byDate(g.cardPay.rows)) : ''}
   </ul>
+  ${standingMonth(ov)}
   <div class="row monthfoot">
     ${prev != null ? `<button class="pri" data-act="view" data-v="spend">Compare spending</button>` : ''}
     ${nq ? `<button data-act="startReview">Review ${monthWord(U.month)} <span class="count">${nq}</span></button>` : ''}
@@ -518,6 +519,48 @@ function whyList(l, r) {
   const entry = t => `<li class="entry"><span>${D.short(t.posted)}</span><span class="ea">${M.dollars(-t.amount)}</span><button class="link small" data-act="tx" data-id="${esc(t.id)}">View statement entry</button></li>`;
   return `<ul class="whylist">${shown.map(m => `<li><div class="wh"><b>${esc(m.name)}</b><span class="wd">${signedDollars(m.diff)}</span></div>
     <ul class="entries">${m.rows.map(entry).join('')}</ul></li>`).join('')}</ul>${ms.length > shown.length ? `<p class="muted small">${plural(ms.length - shown.length, 'more name')} with smaller changes.</p>` : ''}`;
+}
+
+// ---------- Cash minus card debt: the number, the change and the dates first; the balances one tap away ----------
+const wholeDollars = c => '$' + M.plain(Math.round(Math.abs(c) / 100) * 100).replace(/\.00$/, '');
+const signedWhole = c => (c < 0 ? '−' : '') + wholeDollars(c);
+function standingMonth(ov) {
+  if (U.acct) return ''; // one account alone is not "cash minus card debt"
+  const r = MC.standing(lib, ov.month); if (r.empty) return '';
+  const mon = monthWord(ov.month), amt = wholeDollars(r.change), open = U.detail === 'standing';
+  const title = r.withCards ? `Cash minus card debt in ${mon}` : `Cash in your bank accounts in ${mon}`;
+  const change = r.change === 0 ? 'No change' : r.withCards ? `Cash minus card debt ${r.change > 0 ? 'rose' : 'fell'} ${amt} using the balances available.` : `${r.change > 0 ? 'Up' : 'Down'} ${amt} through ${D.short(r.endDate)}.`;
+  const dates = r.withCards ? r.dates : `Through ${D.short(r.endDate)}`;
+  return `<section class="stand month-stand" aria-label="${esc(title)}">
+    <div class="eyebrow">${esc(title)}</div>
+    <div class="asof">${esc(dates)}</div>
+    <div class="startend"><div><span class="muted small">${D.short(r.startDate)}</span><b>${signedWhole(r.start)}</b></div><span class="arrow" aria-hidden="true">→</span><div><span class="muted small">${r.same ? D.short(r.endDate) : 'Latest'}</span><b class="bigend">${signedWhole(r.end)}</b></div></div>
+    <p class="say"><b class="${r.change >= 0 ? 'up' : 'down'}">${esc(change)}</b></p>
+    ${r.left.map(a => `<p class="muted small">${esc(a.name)} is left out until you add a ${mon} statement.</p>`).join('')}
+    <button class="link small" data-act="detail" data-v="standing" aria-expanded="${open}">${open ? 'Hide balances' : 'See balances'}</button>
+    ${open ? `<ul class="rows chg">${r.accounts.map(a => `<li><span class="n">${esc(a.label)}</span><span class="a ${a.change > 0 ? 'up' : a.change < 0 ? 'down' : ''}">${a.change < 0 ? '−' : a.change > 0 ? '+' : ''}${M.dollars(Math.abs(a.change))}</span>
+      <span class="d">${owedWords(a.start, a.card)} → ${owedWords(a.end, a.card)} · ${D.short(r.startDate)} to ${D.short(a.endDate)}</span></li>`).join('')}</ul>
+      ${r.withCards ? '<p class="muted small">Owing less on a card counts as a gain.</p>' : ''}` : ''}
+  </section>`;
+}
+const owedWords = (c, card) => card ? `${M.dollars(Math.abs(c))} ${c <= 0 ? 'owed' : 'credit'}` : M.dollars(c);
+function standingNow() {
+  if (!lib.statements.length) return '';
+  const r = MC.standing(lib), open = U.detail === 'standingNow', neg = r.net < 0;
+  const row = a => `<li><span class="n">${esc(a.label)}</span><span class="a">${a.card ? owedWords(a.cents, true) : M.dollars(a.cents)}</span><span class="d">${D.short(a.date)}</span></li>`;
+  return `<section class="stand" aria-label="Cash minus card debt">
+    <div class="eyebrow">Cash minus card debt</div>
+    <div class="big ${neg ? 'neg' : ''}">${signedWhole(r.net)}</div>
+    <div class="asof">From your latest statements · ${r.from === r.to ? D.short(r.to) : `${D.short(r.from)} to ${D.short(r.to)}`} · ${plural(r.accounts.length, 'account')}</div>
+    <p class="say">${neg ? `You owe ${wholeDollars(r.net)} more on cards than you have in cash.` : `You have ${wholeDollars(r.net)} more cash than card debt.`}</p>
+    <div class="meter ${neg ? 'neg' : ''}" aria-hidden="true"><i class="cash" style="flex:${Math.max(r.cash, 0)}"></i><i class="owe" style="flex:${r.owed};min-width:${r.owed ? 6 : 0}px"></i></div>
+    <div class="legend"><span><b>${wholeDollars(r.cash)}</b> cash</span><span><b>${wholeDollars(r.owed)}</b> on cards</span></div>
+    ${r.stale.map(a => `<p class="pending small">${esc(a.label)} is from ${D.short(a.date)}, more than a month before the others. Add its newer statement for a closer number.</p>`).join('')}
+    <button class="link small" data-act="detail" data-v="standingNow" aria-expanded="${open}">${open ? 'Hide balances' : 'See balances'}</button>
+    ${open ? `<div class="cols"><div class="col"><h3>Cash</h3><ul class="rows">${r.accounts.filter(a => !a.card).map(row).join('')}</ul></div>
+      ${r.accounts.some(a => a.card) ? `<div class="col"><h3>Credit cards</h3><ul class="rows">${r.accounts.filter(a => a.card).map(row).join('')}</ul></div>` : ''}</div>
+      <p class="muted small">Only accounts with a statement here are counted. ${fileButton('Add a statement', '')}</p>` : ''}
+  </section>`;
 }
 
 // ---------- Patterns: interpretations and paycheck comparisons, one click deeper ----------
@@ -764,7 +807,7 @@ views.accounts = () => {
   if (U.review && qs.length) html += `<p class="muted small">Optional. An answer only sorts an amount. Your totals stay the same.</p>` + answerResultAll() + questionCard(qs, `Review ${scope}`);
   else if (U.review) html += answerResultAll() + `<p>Nothing left to review in ${scope}.</p><p><button class="pri" data-act="endReview">${U.reviewFrom ? `Back to ${esc(back)}` : 'Done'}</button></p>`;
   else {
-    html += answerResultAll();
+    html += answerResultAll() + standingNow();
     const kinds = {}; for (const q of qs) kinds[q.kindWord] = (kinds[q.kindWord] || 0) + 1;
     // Accounts first. The questions are one optional row under them; the full list folds away.
     const cta = qs.length ? `<section class="reviewcta"><div class="spread"><div><b>Review transactions · ${plural(qs.length, 'question')}</b><span class="muted small">Optional. ${(e => e.slice(0, 3).map(([k, n]) => plural(n, k)).join(', ') + (e.length > 3 ? ' and more' : ''))(Object.entries(kinds).sort((a, b) => b[1] - a[1]))}.</span></div><button class="pri" data-act="startReview" data-all="1">Review</button></div>

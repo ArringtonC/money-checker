@@ -1048,6 +1048,45 @@ function coverageLine(lib, per) {
   }).join(' · ');
 }
 
+// ---------- Cash minus card debt: from statement balances only, each with its date ----------
+/** An account's balance at the end of day d, from a statement that covers d (its opening counts for the day before it starts). Null when none does. */
+function balanceAt(lib, key, d) {
+  const st = lib.statements.filter(s => s.accountKey === key && s.periodStart - 1 <= d && d <= s.periodEnd).sort((a, b) => b.periodStart - a.periodStart)[0];
+  return st ? st.opening + txns(lib, st).filter(t => t.posted <= d).reduce((n, t) => n + t.amount, 0) : null;
+}
+const isCardKey = (lib, key) => lib.statements.some(s => s.accountKey === key && s.accountType === 'card');
+/**
+ * Where you stand. month null: each account's latest statement balance. month set: its balance at the start of the month and
+ * on the last day a statement covers in that month. An account with no balance at both ends of the month is left out and named.
+ * A card balance is owed money: it counts against cash. Nothing is guessed for a day no statement covers.
+ */
+function standing(lib, month = null) {
+  const keys = [...new Set(lib.statements.map(s => s.accountKey))], label = k => accountLabel(lib.statements.find(s => s.accountKey === k));
+  const sum = (list, f) => list.reduce((n, a) => n + f(a), 0);
+  if (month == null) {
+    const accounts = keys.map(k => { const st = lib.statements.filter(s => s.accountKey === k).sort((a, b) => b.periodEnd - a.periodEnd)[0];
+      return { key: k, label: label(k), card: st.accountType === 'card', cents: st.closing, date: st.periodEnd }; });
+    const cash = sum(accounts.filter(a => !a.card), a => a.cents), owed = -sum(accounts.filter(a => a.card), a => a.cents);
+    const newest = Math.max(...accounts.map(a => a.date)), from = Math.min(...accounts.map(a => a.date));
+    return { cash, owed, net: cash - owed, from, to: newest, accounts, stale: accounts.filter(a => newest - a.date > 30) };
+  }
+  const m0 = D.monthStart(month), m1 = D.monthEnd(m0), lastCovered = k => Math.max(...lib.statements.filter(s => s.accountKey === k && s.periodStart <= m1 && s.periodEnd >= m0 - 1).map(s => Math.min(s.periodEnd, m1)), -Infinity);
+  const accounts = [], left = [];
+  for (const k of keys) {
+    const end = lastCovered(k), a = balanceAt(lib, k, m0 - 1), b = end >= m0 ? balanceAt(lib, k, end) : null;
+    if (a == null || b == null) { const last = lib.statements.filter(s => s.accountKey === k).sort((x, y) => y.periodEnd - x.periodEnd)[0]; left.push({ key: k, label: label(k), card: isCardKey(lib, k), name: last.bank === 'Chase' || isCardKey(lib, k) ? last.bank : label(k), lastDate: last.periodEnd, lastCents: last.closing }); continue; }
+    accounts.push({ key: k, label: label(k), card: isCardKey(lib, k), start: a, end: b, endDate: end, change: b - a });
+  }
+  if (!accounts.length) return { month: m0, empty: true, left };
+  const start = sum(accounts, a => a.start), end = sum(accounts, a => a.end);
+  // The dates each group of balances runs through, said once: "Bank balances through Nov 30 · Chase through Nov 17".
+  const bankEnd = Math.max(...accounts.filter(a => !a.card).map(a => a.endDate), -Infinity), cardEnds = accounts.filter(a => a.card);
+  const parts = [...(bankEnd > -Infinity ? [`Bank balances through ${D.short(bankEnd)}`] : []), ...cardEnds.map(a => `${lib.statements.find(s => s.accountKey === a.key).bank} through ${D.short(a.endDate)}`)];
+  const same = new Set(accounts.map(a => a.endDate)).size === 1;
+  return { month: m0, accounts, left, start, end, change: end - start, startDate: m0, endDate: Math.max(...accounts.map(a => a.endDate)), same,
+    withCards: cardEnds.length > 0, dates: parts.join(' · ') };
+}
+
 /** A statement counts as checked when it balances and no row is unclear, or when you marked it. */
 const isChecked = (lib, s) => s.reviewed || (difference(lib, s) === 0 && !txns(lib, s).some(t => t.needsReview));
 
@@ -1347,6 +1386,6 @@ const MC = { D, M, FLAG_WORDS, LAYOUT, LAYOUTS, ReadError, linesFromItems, readP
   computedClosing, difference, addStatement, mergeRanges, gaps, coverage, KINDS, KIND_TITLE, merchant, classifier, kind, category,
   suspectedBills, payrollCandidates, buildCycles, containing, dayNumber, totals, categories, rowsInCycle, rowsInMonth, compare,
   monthReport, repeatAcross, transferPairs, moveStatus, rememberedOwn, isOwnRef, payeeWords, payee, titled, displayName, likelyBills, group, isChecked, openQuestions, ACCOUNT_TYPES, accountList, accountName, linkQuestions, linkGroups, linkRows, connections, GROUPS, GROUP_TITLE, monthCoverage, accountStatus, importSummary, monthsCovered, latestMonth,
-  monthOverview, monthObservation, monthPaychecks, compareSpending, investKey, answerOwn, reopenOwn, numberOf, saidNotOwn, answeredNumbers, forgetNumber, numberFits, splitNumber, EXPORT_FORMAT, EXPORT_VERSION, fileName, exportFile, validateExport };
+  monthOverview, monthObservation, monthPaychecks, standing, balanceAt, compareSpending, investKey, answerOwn, reopenOwn, numberOf, saidNotOwn, answeredNumbers, forgetNumber, numberFits, splitNumber, EXPORT_FORMAT, EXPORT_VERSION, fileName, exportFile, validateExport };
 if (typeof module !== 'undefined' && module.exports) module.exports = MC; else root.MC = MC;
 })(this);
